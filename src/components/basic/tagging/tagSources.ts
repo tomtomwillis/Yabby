@@ -1,9 +1,7 @@
-import { collection, query, orderBy, limit } from 'firebase/firestore';
-import { db } from '../../../firebaseConfig';
-import { trackedGetDocs } from '../../../utils/firestoreMetrics';
 import { fetchSubsonicXml } from '../../../utils/navidrome';
 import { publicLists } from '../../../api/areas/lists';
 import { listPlaces } from '../../../api/areas/travel';
+import { boardPage } from '../../../api/areas/boards';
 import { getAllUserProfiles } from '../../../utils/userCache';
 import { loadEventsInRange } from '../../../utils/eventsApi';
 import { dayLabel } from '../../events/eventTypes';
@@ -83,16 +81,16 @@ export const loadPlaylists = shared(async (): Promise<Named[]> => {
 });
 
 export const loadIssues = shared(async (): Promise<Named[]> => {
-  const snapshot = await trackedGetDocs(query(collection(db, 'issues'), orderBy('lastActivityAt', 'desc'), limit(50)));
-  return snapshot.docs.map((docSnap) => {
+  const { docs } = await boardPage('issues', { limit: 50 });
+  return docs.map((issue) => {
     // Issues have no title — a snippet of the report stands in.
-    const plain = String(docSnap.data().text || '')
+    const plain = String(issue.data.text || '')
       .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
       .replace(/<[^>]+>/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
     const name = plain ? (plain.length > 60 ? `${plain.slice(0, 60)}…` : plain) : '(image post)';
-    return { id: docSnap.id, name };
+    return { id: issue.id, name };
   });
 });
 

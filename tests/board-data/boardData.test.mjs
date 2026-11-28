@@ -12,6 +12,7 @@ import assert from 'node:assert';
 import {
   appendPage,
   applyReplyPreviews,
+  asBoardDoc,
   mapMessageDoc,
   mapReplyDoc,
   moreToRead,
@@ -212,4 +213,14 @@ test('withoutReply removes the reply and never takes the count below zero', () =
   assert.deepEqual(out.replies.map((r) => r.id), ['b']);
   assert.equal(out.replyCount, 1);
   assert.equal(withoutReply(msg('m', 1, { replyCount: 0 }), 'x').replyCount, 0);
+});
+
+test('a document from the boards module maps like a Firestore snapshot', () => {
+  const data = { text: 't', userId: 'u', username: '', reactedBy: ['me'], timestamp: at(5) };
+  const m = mapMessageDoc(asBoardDoc({ id: 'p', data }), 'me');
+  assert.equal(m.id, 'p');
+  assert.equal(m.username, 'Anonymous');
+  assert.equal(m.currentUserReacted, true);
+  assert.equal(m.reactionCount, 1);
+  assert.equal(m.lastActivityAt, undefined, 'a post without lastActivityAt stays without it');
 });

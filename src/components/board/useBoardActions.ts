@@ -1,40 +1,41 @@
 import { useState, type Dispatch, type SetStateAction } from 'react';
-import { collection, doc } from 'firebase/firestore';
-// Writes go through the shadow wrappers: they write Firestore exactly as
-// before — still counted by firestoreMetrics — and then report to the API so
-// the SQLite copy keeps up. SERVER_TIME and the transform helpers stand in for
-// the Firestore sentinels, which are indistinguishable from one another once
-// they are inside a patch.
-import {
-  addDocShadowed,
-  updateDocShadowed,
-  deleteDocShadowed,
-  writeBatchShadowed,
-  SERVER_TIME,
-  incrementBy,
-  arrayUnionOf,
-  arrayRemoveOf,
-  type WriteData,
-} from '../../api/shadow';
-import { db, auth } from '../../firebaseConfig';
+import { auth } from '../../firebaseConfig';
 import { sanitizeHtml, sanitizeText } from '../../utils/sanitise';
 import { useRateLimit } from '../../utils/useRateLimit';
-import { loadUserProfile, bumpPostCount } from '../../utils/userCache';
+import { loadUserProfile } from '../../utils/userCache';
 import { postEventBotNow } from '../../utils/eventsApi';
 import { uploadBoardImage } from '../../api/media';
+import { ApiError } from '../../api/client';
+import {
+  createPost,
+  createReply,
+  deletePost,
+  deleteReply,
+  editPost,
+  editReply,
+  setIssueStatus,
+  setPostReaction,
+  setReplyReaction,
+  votePoll,
+  type Board,
+  type NewPost,
+} from '../../api/areas/boards';
 import type { PollDraft } from '../basic/PollComposeModal';
 import type { Message, Reply } from '../../types/firestore';
-import { nextPollSelection, sortByBump, withPendingReply, withReaction, withoutReply } from './boardData';
+import { asBoardDoc, mapMessageDoc, nextPollSelection, sortByBump, withPendingReply, withReaction, withoutReply } from './boardData';
 import { postFilmAnnouncement } from './announcements';
+
+/** What to tell the member when a write fails: the API's own reason, or the
+ *  fallback for a Firestore error, which has none worth showing. */
+const failure = (error: unknown, fallback: string) => (error instanceof ApiError && error.message ? error.message : fallback);
 
 interface Options {
   messages: Message[];
   setMessages: Dispatch<SetStateAction<Message[]>>;
   setExpandedReplies: Dispatch<SetStateAction<Set<string>>>;
-  boardOf: (message: Message) => string;
+  boardOf: (message: Message) => Board;
   loadInitialMessages: () => Promise<void>;
-  collectionName: string;
-  statusFilter?: 'inprogress' | 'complete';
+  collectionName: Board;
   replyPreviewCount: number;
   enableCrossPost: boolean;
 }
@@ -49,7 +50,6 @@ export function useBoardActions({
   boardOf,
   loadInitialMessages,
   collectionName,
-  statusFilter,
   replyPreviewCount,
   enableCrossPost,
 }: Options) {
@@ -70,7 +70,7 @@ export function useBoardActions({
       return;
     }
 
-    let pollFields: WriteData | undefined;
+    let poll: NewPost['poll'];
     if (pendingPoll) {
       const sanitizedQuestion = sanitizeText(pendingPoll.question);
       const sanitizedOptions = pendingPoll.options.map((o) => sanitizeText(o)).filter(Boolean);
@@ -78,18 +78,13 @@ export function useBoardActions({
         alert('Your poll contains invalid content. Please try again.');
         return;
       }
-      pollFields = {
-        pollQuestion: sanitizedQuestion,
-        pollOptions: sanitizedOptions,
-        pollMultiple: pendingPoll.multiple,
-        pollVotes: {},
-      };
+      poll = { question: sanitizedQuestion, options: sanitizedOptions, multiple: pendingPoll.multiple };
     }
 
     setLoading(true);
     try {
       const sanitizedText = sanitizeHtml(text.trim());
-      if (!sanitizedText.trim() && !pendingImage && !pollFields) {
+      if (!sanitizedText.trim() && !pendingImage && !poll) {
         alert('Your message contains invalid content. Please try again.');
         setLoading(false);
         return;
@@ -108,57 +103,27 @@ export function useBoardActions({
       }
 
       const userData = await loadUserProfile(auth.currentUser.uid);
-      // Posts carry the poster's name, and the rules refuse one that is not
-      // the name on the profile — so a profile with no name cannot post at
-      // all, and saying "try again" would send them round the same loop.
+      // Posts carry the poster's name, and a profile with no name cannot post
+      // at all — saying "try again" would send them round the same loop.
       if (!userData.hasUsername) {
         alert('Set a username on your profile before posting.');
         setLoading(false);
         return;
       }
-      const messageData: WriteData = {
-        text: sanitizedText,
-        userId: auth.currentUser.uid,
-        timestamp: SERVER_TIME,
-        lastActivityAt: SERVER_TIME,
-        username: userData.username,
-        avatar: userData.avatar,
-        reactedBy: [],
-        reactionCount: 0,
-        ...pollFields,
-      };
-      if (imageId) messageData.imageId = imageId;
-      if (statusFilter) messageData.status = 'inprogress';
-      if (enableCrossPost && crossPostChecked) messageData.showOnMain = true;
 
-      const newDoc = await addDocShadowed(collection(db, collectionName), messageData);
-      void bumpPostCount(auth.currentUser.uid);
+      const created = await createPost(
+        collectionName,
+        { text: sanitizedText, imageId, poll, showOnMain: enableCrossPost && crossPostChecked },
+        { uid: auth.currentUser.uid, username: userData.username, avatar: userData.avatar },
+      );
       // Prepended once written, so the new post appears without a reload.
-      setMessages((prev) => [
-        {
-          id: newDoc.id,
-          text: sanitizedText,
-          userId: auth.currentUser!.uid,
-          timestamp: { seconds: Math.floor(Date.now() / 1000), nanoseconds: 0 },
-          lastActivityAt: { seconds: Math.floor(Date.now() / 1000), nanoseconds: 0 },
-          username: userData.username,
-          avatar: userData.avatar,
-          reactedBy: [],
-          reactionCount: 0,
-          replyCount: 0,
-          currentUserReacted: false,
-          imageId,
-          status: statusFilter ? 'inprogress' : undefined,
-          ...pollFields,
-        },
-        ...prev,
-      ]);
+      setMessages((prev) => [mapMessageDoc(asBoardDoc(created), auth.currentUser?.uid), ...prev]);
       setPendingImage(null);
       setPendingPoll(null);
       setCrossPostChecked(false);
     } catch (error) {
       console.error('Error sending message:', error);
-      alert('Failed to send message. Please try again.');
+      alert(failure(error, 'Failed to send message. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -187,11 +152,11 @@ export function useBoardActions({
 
     applyLocal(next);
     try {
-      await updateDocShadowed(doc(db, boardOf(message), messageId), { [`pollVotes.${uid}`]: next });
+      await votePoll(boardOf(message), messageId, uid, next);
     } catch (error) {
       console.error('Error toggling poll vote:', error);
       applyLocal(current);
-      alert('Failed to update your vote. Please try again.');
+      alert(failure(error, 'Failed to update your vote. Please try again.'));
     }
   };
 
@@ -208,7 +173,7 @@ export function useBoardActions({
       setMessages((prev) => [result.message, ...prev]);
     } catch (error) {
       console.error('Film announce failed:', error);
-      alert('Failed to post announcement. Please try again.');
+      alert(failure(error, 'Failed to post announcement. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -242,23 +207,18 @@ export function useBoardActions({
     }
     const uid = auth.currentUser.uid;
     const messageId = message.id;
-    const messageRef = doc(db, boardOf(message), messageId);
 
     const current = messages.find((m) => m.id === messageId);
     const wasReacted = current?.currentUserReacted ?? false;
-    const delta = wasReacted ? -1 : 1;
 
     setMessages((prev) => prev.map((m) => (m.id === messageId ? withReaction(m, uid, !wasReacted) : m)));
 
     try {
-      await updateDocShadowed(messageRef, {
-        reactedBy: wasReacted ? arrayRemoveOf(uid) : arrayUnionOf(uid),
-        reactionCount: incrementBy(delta),
-      });
+      await setPostReaction(boardOf(message), messageId, uid, !wasReacted);
     } catch (error) {
       console.error('Error toggling reaction:', error);
       setMessages((prev) => prev.map((m) => (m.id === messageId ? withReaction(m, uid, wasReacted) : m)));
-      alert('Failed to update reaction. Please try again.');
+      alert(failure(error, 'Failed to update reaction. Please try again.'));
     }
   };
 
@@ -294,17 +254,6 @@ export function useBoardActions({
         alert('Set a username on your profile before replying.');
         return;
       }
-      const replyData: WriteData = {
-        text: sanitizedText,
-        userId: auth.currentUser.uid,
-        timestamp: SERVER_TIME,
-        username: userData.username,
-        avatar: userData.avatar,
-        reactedBy: [],
-        reactionCount: 0,
-      };
-      if (imageId) replyData.imageId = imageId;
-
       // Shown before the writes finish: they wait on the server, which on a slow
       // or backgrounded phone can be a long time, or never.
       const nowSeconds = Math.floor(Date.now() / 1000);
@@ -331,14 +280,14 @@ export function useBoardActions({
         setExpandedReplies((prev) => new Set(prev).add(messageId));
       }
 
-      // One batch so the reply and the parent's count can never drift apart.
-      const newReplyRef = doc(collection(db, board, messageId, 'replies'));
-      const newReplyId = newReplyRef.id;
+      let newReplyId: string;
       try {
-        await writeBatchShadowed(db)
-          .set(newReplyRef, replyData)
-          .update(doc(db, board, messageId), { lastActivityAt: SERVER_TIME, replyCount: incrementBy(1) })
-          .commit();
+        newReplyId = await createReply(
+          board,
+          messageId,
+          { text: sanitizedText, imageId },
+          { uid: auth.currentUser.uid, username: userData.username, avatar: userData.avatar },
+        );
       } catch (error) {
         setMessages((prev) => prev.map((m) => (m.id === messageId ? withoutReply(m, pendingId) : m)));
         throw error;
@@ -350,10 +299,9 @@ export function useBoardActions({
             : m,
         ),
       );
-      void bumpPostCount(auth.currentUser.uid);
     } catch (error) {
       console.error('Error sending reply:', error);
-      alert('Failed to send reply. Please try again.');
+      alert(failure(error, 'Failed to send reply. Please try again.'));
     }
   };
 
@@ -364,12 +312,10 @@ export function useBoardActions({
     }
     const uid = auth.currentUser.uid;
     const messageId = message.id;
-    const replyRef = doc(db, boardOf(message), messageId, 'replies', replyId);
 
     const parent = messages.find((m) => m.id === messageId);
     const reply = parent?.replies?.find((r) => r.id === replyId);
     const wasReacted = reply?.currentUserReacted ?? false;
-    const delta = wasReacted ? -1 : 1;
 
     const applyToggle = (reacted: boolean) =>
       setMessages((prev) =>
@@ -383,14 +329,11 @@ export function useBoardActions({
     applyToggle(!wasReacted);
 
     try {
-      await updateDocShadowed(replyRef, {
-        reactedBy: wasReacted ? arrayRemoveOf(uid) : arrayUnionOf(uid),
-        reactionCount: incrementBy(delta),
-      });
+      await setReplyReaction(boardOf(message), messageId, replyId, uid, !wasReacted);
     } catch (error) {
       console.error('Error toggling reply reaction:', error);
       applyToggle(wasReacted);
-      alert('Failed to update reaction. Please try again.');
+      alert(failure(error, 'Failed to update reaction. Please try again.'));
     }
   };
 
@@ -399,10 +342,7 @@ export function useBoardActions({
     if (!auth.currentUser) return;
     const messageId = message.id;
     try {
-      await updateDocShadowed(doc(db, boardOf(message), messageId), {
-        text: newText,
-        editedAt: SERVER_TIME,
-      });
+      await editPost(boardOf(message), messageId, newText);
       setMessages((prev) =>
         prev.map((m) =>
           m.id === messageId ? { ...m, text: newText, editedAt: { seconds: Math.floor(Date.now() / 1000) } } : m,
@@ -410,7 +350,7 @@ export function useBoardActions({
       );
     } catch (error) {
       console.error('Error editing message:', error);
-      alert('Failed to edit message. Please try again.');
+      alert(failure(error, 'Failed to edit message. Please try again.'));
     }
   };
 
@@ -421,12 +361,12 @@ export function useBoardActions({
     // Optimistic: the message no longer matches the active tab's filter.
     setMessages((prev) => prev.filter((m) => m.id !== messageId));
     try {
-      await updateDocShadowed(doc(db, collectionName, messageId), { status: newStatus });
+      await setIssueStatus(messageId, newStatus);
       window.umami?.track?.('issue-status-toggled', { status: newStatus });
     } catch (error) {
       console.error('Error updating status:', error);
       setMessages((prev) => sortByBump([...prev, msg]));
-      alert('Failed to update status. Please try again.');
+      alert(failure(error, 'Failed to update status. Please try again.'));
     }
   };
 
@@ -434,11 +374,11 @@ export function useBoardActions({
     if (!auth.currentUser) return;
     const messageId = message.id;
     try {
-      await deleteDocShadowed(doc(db, boardOf(message), messageId));
+      await deletePost(boardOf(message), messageId);
       setMessages((prev) => prev.filter((m) => m.id !== messageId));
     } catch (error) {
       console.error('Error deleting message:', error);
-      alert('Failed to delete message. Please try again.');
+      alert(failure(error, 'Failed to delete message. Please try again.'));
     }
   };
 
@@ -446,10 +386,7 @@ export function useBoardActions({
     if (!auth.currentUser) return;
     const messageId = message.id;
     try {
-      await updateDocShadowed(doc(db, boardOf(message), messageId, 'replies', replyId), {
-        text: newText,
-        editedAt: SERVER_TIME,
-      });
+      await editReply(boardOf(message), messageId, replyId, newText);
       setMessages((prev) =>
         prev.map((m) =>
           m.id === messageId
@@ -464,7 +401,7 @@ export function useBoardActions({
       );
     } catch (error) {
       console.error('Error editing reply:', error);
-      alert('Failed to edit reply. Please try again.');
+      alert(failure(error, 'Failed to edit reply. Please try again.'));
     }
   };
 
@@ -473,16 +410,11 @@ export function useBoardActions({
     const board = boardOf(message);
     const messageId = message.id;
     try {
-      const batch = writeBatchShadowed(db).delete(doc(db, board, messageId, 'replies', replyId));
-      // A count that already drifted to zero must not block the delete: the rules refuse a negative count.
-      if ((message.replyCount ?? 0) > 0) {
-        batch.update(doc(db, board, messageId), { replyCount: incrementBy(-1) });
-      }
-      await batch.commit();
+      await deleteReply(board, messageId, replyId, message.replyCount ?? 0);
       setMessages((prev) => prev.map((m) => (m.id === messageId ? withoutReply(m, replyId) : m)));
     } catch (error) {
       console.error('Error deleting reply:', error);
-      alert('Failed to delete reply. Please try again.');
+      alert(failure(error, 'Failed to delete reply. Please try again.'));
     }
   };
 

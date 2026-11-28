@@ -2,7 +2,7 @@ import type { User } from 'firebase/auth';
 import { collection, doc, Timestamp, type DocumentData } from 'firebase/firestore';
 import { db } from '../firebaseConfig';
 import { trackedGetDoc, trackedGetDocs } from './firestoreMetrics';
-import { updateDocShadowed, incrementBy } from '../api/shadow';
+import { updateDocShadowed } from '../api/shadow';
 import { allStickers } from '../api/areas/stickers';
 import { readSocials, type Socials } from './socials';
 
@@ -257,17 +257,6 @@ export async function ensureJoinedAt(user: User): Promise<void> {
   } catch {
     // A failed read, no profile document yet, or a rejected write. The next
     // sign-in tries again, and until then there is nothing to show in the gutter.
-  }
-}
-
-/** Advances the poster's tally by one. Fire-and-forget: a post that succeeded
-    should not be reported as failed because its counter did not move. */
-export async function bumpPostCount(userId: string): Promise<void> {
-  try {
-    await updateDocShadowed(doc(db, 'users', userId), { postCount: incrementBy(1) });
-    clearUserCache(userId);
-  } catch (error) {
-    console.error('Failed to update post count:', error);
   }
 }
 

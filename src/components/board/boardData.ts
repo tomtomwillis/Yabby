@@ -16,6 +16,11 @@ export interface BoardDoc {
   data(): DocumentData;
 }
 
+/** A document from the boards module in the shape the mappers read. */
+export function asBoardDoc(doc: { id: string; data: DocumentData }): BoardDoc {
+  return { id: doc.id, data: () => doc.data };
+}
+
 /** One board being read, and where its reading got to. */
 export interface SourceCursor<Cursor = unknown> {
   /** null for the board's own collection. */

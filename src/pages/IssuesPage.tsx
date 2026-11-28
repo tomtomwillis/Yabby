@@ -1,8 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { doc } from 'firebase/firestore';
-import { trackedGetDoc as getDoc } from '../utils/firestoreMetrics';
-import { db } from '../firebaseConfig';
+import { getPost } from '../api/areas/boards';
 import Header from '../components/basic/Header';
 import MessageBoard from '../components/MessageBoard';
 import BoardsRail from '../components/BoardsRail';
@@ -38,10 +36,10 @@ const IssuesPage: React.FC = () => {
     const issueId = searchParams.get('issue');
     if (!issueId) return;
     // One read to learn which tab the linked issue lives on.
-    getDoc(doc(db, 'issues', issueId))
-      .then((snap) => {
-        if (!snap.exists()) return;
-        const status: IssueStatus = snap.data().status === 'complete' ? 'complete' : 'inprogress';
+    getPost('issues', issueId)
+      .then((issue) => {
+        if (!issue) return;
+        const status: IssueStatus = issue.data.status === 'complete' ? 'complete' : 'inprogress';
         setDeepLink({ id: issueId, status });
         setActiveTab(status);
       })

@@ -1,21 +1,32 @@
-import { collection, doc } from 'firebase/firestore';
+import { doc } from 'firebase/firestore';
 import { trackedGetDoc as getDoc } from '../../utils/firestoreMetrics';
-import { addDocShadowed, SERVER_TIME } from '../../api/shadow';
 import { db } from '../../firebaseConfig';
 import { sanitizeHtml } from '../../utils/sanitise';
 import { getCurrentMonthId, getPrevMonthId } from '../../utils/useFilmClub';
+import { boardsOnApi, createBotPostOnFirestore, postFilmAnnouncementViaApi, type Board } from '../../api/areas/boards';
 import type { Message } from '../../types/firestore';
+import { asBoardDoc, mapMessageDoc } from './boardData';
 
 type FilmData = { tmdbId: number; title: string; releaseYear: string; posterPath: string | null; submittedByUsername: string };
 
 /** Admin-only: the Film Club Bot's post for this month. 1 announces the film,
  *  2 is the voting reminder, 3 announces next month's pick. Resolves to the
- *  post as the board shows it, or to the reason nothing was posted. */
+ *  post as the board shows it, or to the reason nothing was posted. Once boards
+ *  read from SQLite the server builds the post (utils/filmBot.js) and refuses
+ *  with its reason; until then it is built here. */
 export async function postFilmAnnouncement(
-  collectionName: string,
+  board: Board,
   variant: 1 | 2 | 3,
   uid: string,
 ): Promise<{ message: Message } | { error: string }> {
+  if (await boardsOnApi(board)) {
+    const posted = await postFilmAnnouncementViaApi(board, variant);
+    return { message: mapMessageDoc(asBoardDoc(posted), uid) };
+  }
+  return postOnFirestore(board, variant, uid);
+}
+
+async function postOnFirestore(board: Board, variant: 1 | 2 | 3, uid: string): Promise<{ message: Message } | { error: string }> {
   const monthId = getCurrentMonthId();
   const prevMonthId = getPrevMonthId();
   const [snap, prevSnap] = await Promise.all([
@@ -91,8 +102,6 @@ export async function postFilmAnnouncement(
   const messageData: Record<string, unknown> = {
     text: sanitizedText,
     userId: uid,
-    timestamp: SERVER_TIME,
-    lastActivityAt: SERVER_TIME,
     username: 'Film Club Bot',
     avatar: 'avatar_filmbot.webp',
     reactedBy: [],
@@ -101,11 +110,11 @@ export async function postFilmAnnouncement(
   };
   if (posterUrl) messageData.posterUrl = posterUrl;
 
-  const newDoc = await addDocShadowed(collection(db, collectionName), messageData);
+  const newId = await createBotPostOnFirestore(board, messageData);
 
   return {
     message: {
-      id: newDoc.id,
+      id: newId,
       text: sanitizedText,
       userId: uid,
       timestamp: { seconds: Math.floor(Date.now() / 1000), nanoseconds: 0 },

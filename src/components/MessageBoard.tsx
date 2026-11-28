@@ -9,13 +9,14 @@ import { getUserData } from '../utils/userCache';
 import { EVENT_BOT_BOARDS } from '../utils/eventsApi';
 import { formatTimestamp } from '../utils/formatTimestamp';
 import type { CrossPostSource } from '../types/firestore';
+import type { Board } from '../api/areas/boards';
 import { useBoardMessages } from './board/useBoardMessages';
 import { useBoardActions } from './board/useBoardActions';
 
 interface MessageBoardProps {
   enableReactions?: boolean;
   enableReplies?: boolean;
-  collectionName?: string;
+  collectionName?: Board;
   // When set, only messages with this status are loaded and new posts are
   // created as 'inprogress'. Changing the filter requires a remount (key prop).
   statusFilter?: 'inprogress' | 'complete';
@@ -85,6 +86,7 @@ const MessageBoard: React.FC<MessageBoardProps> = ({
     messages,
     setMessages,
     loadingMessages,
+    loadError,
     hasMore,
     loadingMore,
     expandedReplies,
@@ -131,7 +133,6 @@ const MessageBoard: React.FC<MessageBoardProps> = ({
     boardOf,
     loadInitialMessages,
     collectionName,
-    statusFilter,
     replyPreviewCount,
     enableCrossPost,
   });
@@ -161,6 +162,9 @@ const MessageBoard: React.FC<MessageBoardProps> = ({
       {listHeader}
       <div className="messages-container">
         {loadingMessages && <p className="messages-loading">Loading messages...</p>}
+        {!loadingMessages && loadError && (
+          <p className="messages-loading" role="alert">Couldn't load this board. Reload the page to try again.</p>
+        )}
         {messages.map((message) => {
           const canReact = enableReactions;
           const canReply = enableReplies;
@@ -218,7 +222,7 @@ const MessageBoard: React.FC<MessageBoardProps> = ({
         })}
       </div>
 
-      {!loadingMessages && hasMore && (
+      {!loadingMessages && !loadError && hasMore && (
         <div className="messages-more">
           <Button
             type="basic"

@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
-import { collection, query, where, getCountFromServer } from 'firebase/firestore';
-import { db } from '../../firebaseConfig';
+import { openIssueCount } from '../../api/areas/boards';
 import { useMediaManager } from '../../utils/useMediaManager';
 import { useAdmin } from '../../utils/useAdmin';
 
@@ -14,9 +13,7 @@ function fetchIssueCount(): Promise<number> {
   if (issueCountCache && Date.now() - issueCountCache.timestamp < ISSUE_COUNT_TTL) {
     return issueCountCache.count;
   }
-  const count = getCountFromServer(
-    query(collection(db, 'issues'), where('status', '==', 'inprogress')),
-  ).then((snap) => snap.data().count);
+  const count = openIssueCount();
   issueCountCache = { count, timestamp: Date.now() };
   count.catch(() => {
     issueCountCache = null;

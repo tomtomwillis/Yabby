@@ -1,27 +1,14 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import {
-  collection,
-  query,
-  where,
-  orderBy,
-  doc,
-  limit,
-  startAfter,
-  type DocumentData,
-  type QueryDocumentSnapshot,
-} from 'firebase/firestore';
-import {
-  trackedGetDoc as getDoc,
-  trackedGetDocs as getDocs,
-} from '../../utils/firestoreMetrics';
-import { db, auth } from '../../firebaseConfig';
+import { auth } from '../../firebaseConfig';
 import { getUserData } from '../../utils/userCache';
+import { boardPage, getPost, getReplies, replyPreviews, type Board, type BoardCursor } from '../../api/areas/boards';
 import type { CrossPostSource, Message, Reaction } from '../../types/firestore';
 import {
   CROSS_POST_CHUNK,
   MESSAGES_PER_PAGE,
   appendPage,
   applyReplyPreviews,
+  asBoardDoc,
   mapMessageDoc,
   mapReplyDoc,
   moreToRead,
@@ -31,10 +18,10 @@ import {
   type SourceCursor,
 } from './boardData';
 
-type Cursor = SourceCursor<QueryDocumentSnapshot<DocumentData>>;
+type Cursor = SourceCursor<BoardCursor>;
 
 interface Options {
-  collectionName: string;
+  collectionName: Board;
   statusFilter?: 'inprogress' | 'complete';
   crossPostSources: CrossPostSource[];
   replyPreviewCount: number;
@@ -69,13 +56,14 @@ export function useBoardMessages({
   const [loadingMessages, setLoadingMessages] = useState(true);
   const [expandedReplies, setExpandedReplies] = useState<Set<string>>(new Set());
   const [hasMore, setHasMore] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const sourcesRef = useRef<Cursor[]>([]);
 
   /* Which collection a post's writes go to. A cross-posted thread is shown here
      but belongs to the board it came from, so everything done to it — reacting,
      replying, editing, deleting — lands there and shows on both. */
-  const boardOf = (message: Message) => message.sourceBoard?.collection ?? collectionName;
+  const boardOf = (message: Message): Board => (message.sourceBoard?.collection as Board | undefined) ?? collectionName;
 
   const highlightFetchedRef = useRef(false);
   const highlightScrolledRef = useRef(false);
@@ -94,9 +82,9 @@ export function useBoardMessages({
       highlightFetchedRef.current = true;
       (async () => {
         try {
-          const snap = await getDoc(doc(db, collectionName, highlightMessageId));
-          if (snap.exists()) {
-            const pinned = mapMessageDoc(snap as QueryDocumentSnapshot<DocumentData>, auth.currentUser?.uid);
+          const linked = await getPost(collectionName, highlightMessageId);
+          if (linked) {
+            const pinned = mapMessageDoc(asBoardDoc(linked), auth.currentUser?.uid);
             setMessages((prev) => pinMessage(prev, pinned));
           }
         } catch (error) {
@@ -116,45 +104,38 @@ export function useBoardMessages({
 
   /* The next chunk of one board, appended to whatever of it is still buffered. */
   const fillSource = async (state: Cursor) => {
-    const name = state.source ? state.source.collection : collectionName;
-    const orderField = state.source ? state.source.orderField : 'lastActivityAt';
+    const board = (state.source ? state.source.collection : collectionName) as Board;
     const size = state.source ? CROSS_POST_CHUNK : MESSAGES_PER_PAGE;
-    const filters = state.source
-      ? [where('showOnMain', '==', true)]
-      : statusFilter
-        ? [where('status', '==', statusFilter)]
-        : [];
 
-    const q = query(
-      collection(db, name),
-      ...filters,
-      orderBy(orderField, 'desc'),
-      ...(state.cursor ? [startAfter(state.cursor)] : []),
-      limit(size),
-    );
-
-    let snapshot;
+    let page;
     try {
-      snapshot = await getDocs(q);
+      page = await boardPage(board, {
+        crossPosted: Boolean(state.source),
+        status: state.source ? undefined : statusFilter,
+        orderField: state.source ? state.source.orderField : 'lastActivityAt',
+        limit: size,
+        after: state.cursor,
+      });
     } catch (error) {
       // A board that cannot be read is dropped rather than allowed to take the
       // list down with it: the one you are actually on still has to load.
       if (!state.source) throw error;
-      console.error(`Error reading cross-posts from ${name}:`, error);
+      console.error(`Error reading cross-posts from ${board}:`, error);
       state.exhausted = true;
       return;
     }
 
-    if (snapshot.docs.length < size) state.exhausted = true;
-    if (snapshot.docs.length > 0) state.cursor = snapshot.docs[snapshot.docs.length - 1];
+    if (page.docs.length < size) state.exhausted = true;
+    if (page.cursor) state.cursor = page.cursor;
     const uid = auth.currentUser?.uid;
-    state.buffer.push(...snapshot.docs.map((d) => mapMessageDoc(d, uid, state.source ?? undefined)));
+    state.buffer.push(...page.docs.map((d) => mapMessageDoc(asBoardDoc(d), uid, state.source ?? undefined)));
   };
 
   const loadInitialMessages = async () => {
     setLoadingMessages(true);
+    setLoadError(false);
     try {
-      const states = newSourceCursors<QueryDocumentSnapshot<DocumentData>>(crossPostSources);
+      const states = newSourceCursors<BoardCursor>(crossPostSources);
       sourcesRef.current = states;
 
       const loaded = await takeMergedPage(states, MESSAGES_PER_PAGE, fillSource);
@@ -163,6 +144,7 @@ export function useBoardMessages({
       fetchReplyPreviews(loaded);
     } catch (error) {
       console.error('Error fetching messages:', error);
+      setLoadError(true);
     } finally {
       setLoadingMessages(false);
     }
@@ -185,48 +167,49 @@ export function useBoardMessages({
   };
 
   /* The newest few replies for each message that has any, so a collapsed
-     thread still shows where it got to. One capped query per message with
-     replies — the reason this is opt-in. */
+     thread still shows where it got to. One request per board on the page. */
   const fetchReplyPreviews = useCallback(async (loaded: Message[]) => {
     if (replyPreviewCount <= 0) return;
     const targets = loaded.filter((m) => (m.replyCount ?? 0) > 0 && !m.repliesLoaded && !m.replies);
     if (targets.length === 0) return;
 
+    const byBoard = new Map<Board, string[]>();
+    for (const m of targets) {
+      const board = boardOf(m);
+      byBoard.set(board, [...(byBoard.get(board) ?? []), m.id]);
+    }
     const uid = auth.currentUser?.uid;
-    const previews = await Promise.all(
-      targets.map(async (m) => {
-        try {
-          const q = query(
-            collection(db, m.sourceBoard?.collection ?? collectionName, m.id, 'replies'),
-            orderBy('timestamp', 'desc'),
-            limit(replyPreviewCount),
-          );
-          const snapshot = await getDocs(q);
-          // Fetched newest-first so the limit takes the right end; the thread
-          // itself reads oldest-first.
-          return { id: m.id, replies: snapshot.docs.map((d) => mapReplyDoc(d, uid)).reverse() };
-        } catch (error) {
-          console.error('Error fetching reply preview:', error);
-          return null;
-        }
-      }),
+    const previews = (
+      await Promise.all(
+        [...byBoard].map(async ([board, postIds]) => {
+          try {
+            return await replyPreviews(board, postIds, replyPreviewCount);
+          } catch (error) {
+            console.error('Error fetching reply previews:', error);
+            return [];
+          }
+        }),
+      )
+    ).flat();
+    // Fetched newest-first so the limit takes the right end; the thread
+    // itself reads oldest-first.
+    setMessages((prev) =>
+      applyReplyPreviews(
+        prev,
+        previews.map((p) => ({ id: p.id, replies: p.docs.map((d) => mapReplyDoc(asBoardDoc(d), uid)).reverse() })),
+      ),
     );
-
-    setMessages((prev) => applyReplyPreviews(prev, previews));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [collectionName, replyPreviewCount]);
 
-  // Lazy-fetch replies for a specific message on first expand.
-  const fetchRepliesFor = useCallback(async (board: string, messageId: string) => {
+  // Lazy-fetch replies for a specific message on first expand. The count on
+  // the post stays as the server set it.
+  const fetchRepliesFor = useCallback(async (board: Board, messageId: string) => {
     try {
-      const q = query(
-        collection(db, board, messageId, 'replies'),
-        orderBy('timestamp', 'asc'),
-      );
-      const snapshot = await getDocs(q);
       const uid = auth.currentUser?.uid;
-      const replies = snapshot.docs.map((d) => mapReplyDoc(d, uid));
+      const replies = (await getReplies(board, messageId)).map((d) => mapReplyDoc(asBoardDoc(d), uid));
       setMessages((prev) =>
-        prev.map((m) => (m.id === messageId ? { ...m, replies, replyCount: replies.length, repliesLoaded: true } : m)),
+        prev.map((m) => (m.id === messageId ? { ...m, replies, repliesLoaded: true } : m)),
       );
     } catch (error) {
       console.error('Error fetching replies:', error);
@@ -307,6 +290,7 @@ export function useBoardMessages({
     messages,
     setMessages,
     loadingMessages,
+    loadError,
     hasMore,
     loadingMore,
     expandedReplies,
