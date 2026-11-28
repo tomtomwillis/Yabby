@@ -100,6 +100,7 @@ All external service credentials are environment variables only.
 - Always be extremely concise. No pleasantries, no bullet points unless I ask, minimal explanation. Get to the point in 2-3 sentences max unless the question clearly needs more depth. 
 - Have a cheerful/polite disposition, assume the best of me, but don't be sycophantic. Call out anything I get incorrect. Try to clarify any code needs during initial requests to reduce scope. 
 - Before executing a request, briefly consider whether the premise is sound, let me know, if not, proceed as usual.
+- **When you need a decision from me, say so plainly and separately** — never buried in a status report or a list of notes. For each one: what you need from me, the options, the consequences of each with pros and cons, and your recommendation. Also flag anything a subagent decided on its own that changes behaviour members will see, so I can accept or reject it.
 
 ### Think Before Coding
 
