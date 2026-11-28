@@ -142,9 +142,10 @@ export interface List<Item extends ListItem = ListItem> {
   isPublic?: boolean;
   isCollaborative?: boolean;
   items?: Item[];
-  // Denormalised onto the list by CreateList on every save, so the lists page
-  // needs no subcollection reads to show what was added last.
+  // Worked out by the lists API on every save, so the lists page needs no
+  // subcollection reads to show what was added last.
   lastItemImage?: string;
   lastItemAlbumId?: string;
+  lastItemLink?: string;
   lastItemAddedByAvatar?: string;
 }

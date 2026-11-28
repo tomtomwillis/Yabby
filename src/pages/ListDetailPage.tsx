@@ -189,7 +189,7 @@ const ListDetailPage: React.FC = () => {
             existingList={list}
             onListCreated={handleEditComplete}
             onCancel={() => setIsEditing(false)}
-            isCollaborativeEdit={!isOwner && !!list.isCollaborative}
+            role={isOwner ? 'owner' : 'collaborator'}
           />
         </div>
       ) : items.length > 0 ? (

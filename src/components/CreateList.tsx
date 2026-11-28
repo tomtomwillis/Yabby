@@ -1,13 +1,14 @@
-import React, { useState, useEffect } from 'react';
-import { doc, getDoc } from 'firebase/firestore';
-import { db, auth } from '../firebaseConfig';
-import { createList, getList, toListLink, saveList, type EditorItem, type ListInput } from '../api/areas/lists';
+import React, { useState, useEffect, useReducer } from 'react';
+import { auth } from '../firebaseConfig';
+import { createList, getList, saveList } from '../api/areas/lists';
 import { ApiError } from '../api/client';
 import AlbumSearchBox from './basic/AlbumSearchBox';
 import { albumCoverUrl, displayImageUrl, fetchAlbumSummary } from '../utils/navidrome';
+import { loadUserProfile } from '../utils/userCache';
 import TagTextarea from './basic/tagging/TagTextarea';
+import { initialDraft, isBadLink, listDraft, problems, toListLink, toSaveRequest, type DraftItem, type ListRole } from './listDraft';
 import './CreateList.css';
-import type { AlbumListItem, CustomListItem, List, ListItem } from '../types/firestore';
+import type { List } from '../types/firestore';
 
 interface AlbumInfo {
   id: string;
@@ -22,7 +23,7 @@ interface CreateListProps {
   editMode?: boolean;
   existingListId?: string;
   existingList?: List;
-  isCollaborativeEdit?: boolean;
+  role?: ListRole;
 }
 
 const CreateList: React.FC<CreateListProps> = ({
@@ -31,10 +32,10 @@ const CreateList: React.FC<CreateListProps> = ({
   editMode = false,
   existingListId,
   existingList,
-  isCollaborativeEdit = false
+  role = 'owner'
 }) => {
-  const [listTitle, setListTitle] = useState(existingList?.title || '');
-  const [items, setItems] = useState<ListItem[]>([]);
+  const [draft, dispatch] = useReducer(listDraft, existingList, initialDraft);
+  const { title: listTitle, isPublic, isCollaborative, items } = draft;
   const [currentItemText, setCurrentItemText] = useState('');
   const [selectedAlbum, setSelectedAlbum] = useState<AlbumInfo | null>(null);
   const [loading, setLoading] = useState(false);
@@ -42,9 +43,6 @@ const CreateList: React.FC<CreateListProps> = ({
   // interrupts you to tell you something.
   const [error, setError] = useState<string | null>(null);
   const [addMode, setAddMode] = useState<'album' | 'custom'>('album');
-  const [isPublic, setIsPublic] = useState(existingList?.isPublic ?? true);
-  const [isCollaborative, setIsCollaborative] = useState(existingList?.isCollaborative ?? false);
-  const [currentUserData, setCurrentUserData] = useState<{ username: string; avatar: string } | null>(null);
 
   // Custom item form state
   const [customTitle, setCustomTitle] = useState('');
@@ -61,34 +59,6 @@ const CreateList: React.FC<CreateListProps> = ({
   const [editingImageUrl, setEditingImageUrl] = useState('');
   const [editingLinkUrl, setEditingLinkUrl] = useState('');
 
-  // Fetch current user's profile data for item attribution
-  useEffect(() => {
-    const fetchUserData = async () => {
-      if (!auth.currentUser) return;
-      try {
-        const userDocRef = doc(db, 'users', auth.currentUser.uid);
-        const userDoc = await getDoc(userDocRef);
-        if (userDoc.exists()) {
-          const data = userDoc.data();
-          setCurrentUserData({
-            username: data.username || 'Anonymous',
-            avatar: data.avatar || ''
-          });
-        }
-      } catch (error) {
-        console.error('Error fetching user data:', error);
-      }
-    };
-    fetchUserData();
-  }, []);
-
-  // Collaborative lists must be public
-  useEffect(() => {
-    if (isCollaborative) {
-      setIsPublic(true);
-    }
-  }, [isCollaborative]);
-
   // Load existing items when in edit mode
   useEffect(() => {
     if (editMode && existingListId) {
@@ -96,23 +66,21 @@ const CreateList: React.FC<CreateListProps> = ({
     }
   }, [editMode, existingListId]);
 
-  // Function to load existing items from Firestore
   const loadExistingItems = async () => {
     if (!existingListId) return;
     
     try {
       const found = await getList(existingListId);
-      const existingItems: ListItem[] = (found?.items ?? []).map(
-        ({ id, data }) => ({ ...data, id }) as unknown as ListItem,
-      );
-
-      setItems(existingItems);
+      if (!found) return;
+      dispatch({
+        type: 'load',
+        list: found.list.data as Pick<List, 'title' | 'isPublic' | 'isCollaborative'>,
+        items: found.items.map(({ id, data }) => ({ ...data, id }) as unknown as DraftItem),
+      });
     } catch (error) {
       console.error('Error loading existing items:', error);
     }
   };
-
-  const NAVIDROME_SERVER_URL = import.meta.env.VITE_NAVIDROME_SERVER_URL;
 
   // Extract album ID from Navidrome URL
   const extractAlbumId = (url: string): string | null => {
@@ -151,72 +119,48 @@ const CreateList: React.FC<CreateListProps> = ({
     await handleAlbumSelect(albumId);
   };
 
-  // Add album to list
   const handleAddAlbum = () => {
     if (!selectedAlbum) {
       setError('pick an album first.');
       return;
     }
     setError(null);
-
-    const newAlbum: AlbumListItem = {
-      type: 'album',
-      albumId: selectedAlbum.id,
-      albumTitle: selectedAlbum.title,
-      albumArtist: selectedAlbum.artist,
-      userText: currentItemText,
-      order: items.length,
-      addedByUserId: auth.currentUser?.uid || '',
-      addedByUsername: currentUserData?.username || 'Anonymous',
-      addedByAvatar: currentUserData?.avatar || ''
-    };
-
-    setItems([...items, newAlbum]);
+    dispatch({
+      type: 'addItem',
+      item: {
+        type: 'album',
+        albumId: selectedAlbum.id,
+        albumTitle: selectedAlbum.title,
+        albumArtist: selectedAlbum.artist,
+        userText: currentItemText,
+      },
+    });
     setSelectedAlbum(null);
     setCurrentItemText('');
   };
 
-  // Add custom item to list
   const handleAddCustomItem = () => {
     if (!customTitle.trim()) {
       setError('a custom item needs a title.');
       return;
     }
-    const customLink = toListLink(customLinkUrl);
-    if (customLinkUrl.trim() && !customLink) {
+    if (isBadLink(customLinkUrl)) {
       setError('that link is not a web address.');
       return;
     }
     setError(null);
-
-    const newCustomItem: CustomListItem = {
-      type: 'custom',
-      title: customTitle.trim(),
-      ...(customImageUrl.trim() && { imageUrl: customImageUrl.trim() }),
-      ...(customLink && { linkUrl: customLink }),
-      userText: currentItemText,
-      order: items.length,
-      addedByUserId: auth.currentUser?.uid || '',
-      addedByUsername: currentUserData?.username || 'Anonymous',
-      addedByAvatar: currentUserData?.avatar || ''
-    };
-
-    setItems([...items, newCustomItem]);
+    dispatch({
+      type: 'addItem',
+      item: { type: 'custom', title: customTitle, imageUrl: customImageUrl, linkUrl: customLinkUrl, userText: currentItemText },
+    });
     setCustomTitle('');
     setCustomImageUrl('');
     setCustomLinkUrl('');
     setCurrentItemText('');
   };
 
-  // Remove item from list
   const handleRemoveItem = (index: number) => {
-    const updatedItems = items.filter((_, i) => i !== index);
-    // Update order numbers
-    const reorderedItems = updatedItems.map((item, i) => ({
-      ...item,
-      order: i
-    }));
-    setItems(reorderedItems);
+    dispatch({ type: 'removeItem', index });
   };
 
   // Drag and drop handlers
@@ -238,29 +182,7 @@ const CreateList: React.FC<CreateListProps> = ({
 
   const handleDrop = (e: React.DragEvent, dropIndex: number) => {
     e.preventDefault();
-    
-    if (draggedIndex === null || draggedIndex === dropIndex) {
-      setDraggedIndex(null);
-      setDragOverIndex(null);
-      return;
-    }
-
-    const newItems = [...items];
-    const draggedItem = newItems[draggedIndex];
-    
-    // Remove the dragged item
-    newItems.splice(draggedIndex, 1);
-    
-    // Insert at new position
-    newItems.splice(dropIndex, 0, draggedItem);
-    
-    // Update order indices
-    const reorderedItems = newItems.map((item, index) => ({
-      ...item,
-      order: index
-    }));
-    
-    setItems(reorderedItems);
+    if (draggedIndex !== null) dispatch({ type: 'moveItem', from: draggedIndex, to: dropIndex });
     setDraggedIndex(null);
     setDragOverIndex(null);
   };
@@ -285,32 +207,16 @@ const CreateList: React.FC<CreateListProps> = ({
 
   const saveEditedText = () => {
     if (editingItemIndex !== null) {
-      const updatedItems = [...items];
-      const currentItem = updatedItems[editingItemIndex];
-      
-      if (currentItem.type === 'custom') {
-        const editedLink = toListLink(editingLinkUrl);
-        if (editingLinkUrl.trim() && !editedLink) {
-          setError('that link is not a web address.');
-          return;
-        }
-        setError(null);
-        // Update text, image URL, and link URL for custom items
-        updatedItems[editingItemIndex] = {
-          ...currentItem,
-          userText: editingText.trim(),
-          imageUrl: editingImageUrl.trim() || undefined,
-          linkUrl: editedLink || undefined
-        };
-      } else {
-        // Update only text for album items
-        updatedItems[editingItemIndex] = {
-          ...currentItem,
-          userText: editingText.trim()
-        };
+      if (items[editingItemIndex]?.type === 'custom' && isBadLink(editingLinkUrl)) {
+        setError('that link is not a web address.');
+        return;
       }
-      
-      setItems(updatedItems);
+      setError(null);
+      dispatch({
+        type: 'editItem',
+        index: editingItemIndex,
+        edit: { userText: editingText, imageUrl: editingImageUrl, linkUrl: editingLinkUrl },
+      });
     }
     setEditingItemIndex(null);
     setEditingText('');
@@ -342,61 +248,15 @@ const CreateList: React.FC<CreateListProps> = ({
     }
   }, [editingItemIndex]);
 
-  // Compute metadata about the most recent item with an image for home page preview
-  const computeLastItemMetadata = (listItems: ListItem[]) => {
-    // Search from end of list for an item with an image
-    for (let i = listItems.length - 1; i >= 0; i--) {
-      const item = listItems[i];
-      if (item.type === 'album' && item.albumId) {
-        return {
-          lastItemImage: '',
-          lastItemAlbumId: item.albumId,
-          lastItemLink: NAVIDROME_SERVER_URL
-            ? `${NAVIDROME_SERVER_URL}/app/#/album/${item.albumId}/show`
-            : '',
-          lastItemAddedByAvatar: item.addedByAvatar || '',
-        };
-      } else if (item.type === 'custom' && item.imageUrl) {
-        return {
-          lastItemImage: item.imageUrl,
-          lastItemAlbumId: '',
-          lastItemLink: toListLink(item.linkUrl),
-          lastItemAddedByAvatar: item.addedByAvatar || '',
-        };
-      }
-    }
-    // No item with an image found - use last item's avatar as fallback
-    const lastItem = listItems[listItems.length - 1];
-    return {
-      lastItemImage: '',
-      lastItemAlbumId: '',
-      lastItemLink: '',
-      lastItemAddedByAvatar: lastItem?.addedByAvatar || '',
-    };
-  };
-
-  const listInput = (): ListInput => ({
-    title: listTitle.trim(),
-    isPublic,
-    isCollaborative,
-    items: items as EditorItem[],
-    preview: computeLastItemMetadata(items),
-  });
-
-  // Save the list and its items, through the lists area module
   const handleSaveList = async () => {
     if (!auth.currentUser) {
       setError('log in to make a list.');
       return;
     }
 
-    if (!listTitle.trim()) {
-      setError('give the list a title.');
-      return;
-    }
-
-    if (items.length === 0) {
-      setError('add at least one entry.');
+    const [problem] = problems(draft);
+    if (problem) {
+      setError(problem);
       return;
     }
 
@@ -405,34 +265,28 @@ const CreateList: React.FC<CreateListProps> = ({
 
     try {
       if (editMode && existingListId) {
-        await saveList(existingListId, listInput(), !isCollaborativeEdit);
+        await saveList(existingListId, toSaveRequest(draft, role));
       } else {
-        // Fetch username from user profile (same pattern as MessageBoard)
-        let username = 'Anonymous';
-        let hasUsername = false;
+        let hasUsername: boolean;
         try {
-          const userDocRef = doc(db, 'users', auth.currentUser.uid);
-          const userDoc = await getDoc(userDocRef);
-          if (userDoc.exists()) {
-            username = userDoc.data().username || 'Anonymous';
-            hasUsername = typeof userDoc.data().username === 'string' && userDoc.data().username.trim().length > 0;
-          }
+          ({ hasUsername } = await loadUserProfile(auth.currentUser.uid));
         } catch (error) {
           console.error('Error fetching user profile:', error);
+          setError('could not check your profile. try again.');
+          return;
         }
 
-        // The list carries its owner's name and the rules match it against the
-        // profile, so a profile with no name cannot create one.
+        // The list carries its owner's name, so a profile with no name cannot
+        // create one.
         if (!hasUsername) {
           setError('set a username on your profile before making a list.');
           return;
         }
 
-        const newListId = await createList(auth.currentUser.uid, username, listInput());
+        const newListId = await createList(toSaveRequest(draft, 'owner'));
 
         // Reset form
-        setListTitle('');
-        setItems([]);
+        dispatch({ type: 'clear' });
         setSelectedAlbum(null);
         setCurrentItemText('');
         setCustomTitle('');
@@ -485,19 +339,19 @@ const CreateList: React.FC<CreateListProps> = ({
           value={listTitle}
           maxLength={120}
           placeholder="what is this a list of?"
-          onChange={(e) => setListTitle(e.target.value)}
+          onChange={(e) => dispatch({ type: 'setTitle', title: e.target.value })}
         />
       </div>
 
-      {/* Public/Private and Collaborative toggles - hidden for non-owner collaborative edits */}
-      {!isCollaborativeEdit && (
+      {/* Public/Private and Collaborative toggles - hidden for a collaborator */}
+      {role === 'owner' && (
         <>
           <div className="ls-form-flags">
             <label className="ls-form-check">
               <input
                 type="checkbox"
                 checked={isPublic}
-                onChange={(e) => setIsPublic(e.target.checked)}
+                onChange={(e) => dispatch({ type: 'setPublic', isPublic: e.target.checked })}
                 disabled={isCollaborative}
               />
               public
@@ -506,7 +360,7 @@ const CreateList: React.FC<CreateListProps> = ({
               <input
                 type="checkbox"
                 checked={isCollaborative}
-                onChange={(e) => setIsCollaborative(e.target.checked)}
+                onChange={(e) => dispatch({ type: 'setCollaborative', isCollaborative: e.target.checked })}
               />
               collaborative — anyone can add or edit entries
             </label>

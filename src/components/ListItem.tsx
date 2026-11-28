@@ -4,7 +4,7 @@ import './ListItem.css';
 import { parseMessageHTML } from './basic/messageText';
 import { normalizeAvatarPath } from '../utils/avatarPath';
 import ListAlbumTracks from './ListAlbumTracks';
-import { toListLink } from '../api/areas/lists';
+import { toListLink } from './listDraft';
 import { albumCoverUrl, displayImageUrl } from '../utils/navidrome';
 
 interface BaseListItemProps {
