@@ -13,6 +13,7 @@ import './components/basic/TextAnimations.css';
 import PrivateRoute from './components/PrivateRoute';
 import PullToRefresh from './components/PullToRefresh';
 import UpdateOnNavigate from './components/UpdateOnNavigate';
+import WritebackBanner from './components/WritebackBanner';
 import { PlayerProvider } from './utils/usePlayer';
 import { NavidromeCardProvider } from './utils/useNavidromeCard';
 import { useJoinDate } from './utils/useJoinDate';
@@ -55,6 +56,7 @@ function App() {
         {/* Inside the router: the event card links through to the calendar. */}
         <NavidromeCardProvider>
           <div className="app-container">
+            <WritebackBanner />
             <PullToRefresh />
             <Star />
             <ErrorBoundary fallback={null} onError={reportPageError}>
