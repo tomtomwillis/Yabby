@@ -248,24 +248,10 @@ const BASES = [
   { name: 'release name', as: ALICE, op: 'delete', path: 'usernames/alice' },
   { name: 'release unreserved name', as: ALICE, op: 'delete', path: 'usernames/nobody' },
 
-  // Lists
-  { name: 'list', as: ALICE, op: 'create', path: 'lists/new', data: { title: 'new list', userId: ALICE, username: 'alice', timestamp: SERVER_TIME, itemCount: 0, isPublic: true, isCollaborative: false, lastUpdated: SERVER_TIME } },
-  { name: 'list edit', as: ALICE, op: 'update', path: 'lists/own', data: { title: 'renamed', isPublic: false, lastUpdated: SERVER_TIME } },
-  { name: 'collab list edit', as: ALICE, op: 'update', path: 'lists/collab', data: { itemCount: incrementBy(1), lastUpdated: SERVER_TIME, lastItemImage: 'https://i' } },
-  { name: 'list with album preview', as: ALICE, op: 'create', path: 'lists/new2', data: { title: 'new list', userId: ALICE, username: 'alice', timestamp: SERVER_TIME, itemCount: 1, isPublic: true, isCollaborative: false, lastUpdated: SERVER_TIME, lastItemImage: '', lastItemAlbumId: 'a1', lastItemLink: 'https://l', lastItemAddedByAvatar: '' } },
-  { name: 'collab list album preview', as: ALICE, op: 'update', path: 'lists/collab', data: { itemCount: incrementBy(1), lastUpdated: SERVER_TIME, lastItemImage: '', lastItemAlbumId: 'a1' } },
-  { name: 'list delete', as: ALICE, op: 'delete', path: 'lists/own' },
-  { name: 'list item', as: ALICE, op: 'create', path: 'lists/own/items/new', data: { type: 'album', userText: '', order: 1, albumId: 'a1', albumTitle: 'T', albumArtist: 'A', timestamp: SERVER_TIME, addedByUserId: ALICE, addedByUsername: 'alice' } },
-  { name: 'collab list item', as: ALICE, op: 'create', path: 'lists/collab/items/new', data: { type: 'custom', userText: 'x', order: 1, title: 'T', linkUrl: 'https://l' } },
-  { name: 'list item edit', as: ALICE, op: 'update', path: 'lists/own/items/it1', data: { userText: 'changed', order: 2 } },
-  { name: 'list item delete', as: ALICE, op: 'delete', path: 'lists/own/items/it1' },
-  { name: 'private collab list edit by owner', as: BOB, op: 'update', path: 'lists/privcollab', data: { title: 'renamed', lastUpdated: SERVER_TIME } },
-  { name: 'private collab list item by owner', as: BOB, op: 'create', path: 'lists/privcollab/items/new', data: { type: 'custom', userText: 'x', order: 1, title: 'T' } },
-  { name: 'private collab list item delete by owner', as: BOB, op: 'delete', path: 'lists/privcollab/items/pc1' },
-  { name: 'collab list item delete', as: ALICE, op: 'delete', path: 'lists/collab/items/c1' },
-  { name: 'list item with an http link', as: ALICE, op: 'create', path: 'lists/own/items/http', data: { type: 'custom', userText: '', order: 2, title: 'T', linkUrl: 'http://a.example/x?y=1' } },
-  { name: 'list with no preview link', as: ALICE, op: 'update', path: 'lists/own', data: { lastItemLink: '', lastUpdated: SERVER_TIME } },
-  { name: 'collab list preview link', as: ALICE, op: 'update', path: 'lists/collab', data: { lastItemLink: 'https://a.example/album', lastUpdated: SERVER_TIME } },
+  // Lists. Live lists are written by the API; browsers write the /test twin only.
+  // SQLite keeps no test collections, so only the creates can be compared.
+  { name: 'sandbox list', as: ALICE, op: 'create', path: 'testLists/new', data: { title: 'new list', userId: ALICE, username: 'alice', timestamp: SERVER_TIME, itemCount: 0, isPublic: true, isCollaborative: false, lastUpdated: SERVER_TIME } },
+  { name: 'sandbox list with album preview', as: ALICE, op: 'create', path: 'testLists/new2', data: { title: 'new list', userId: ALICE, username: 'alice', timestamp: SERVER_TIME, itemCount: 1, isPublic: true, isCollaborative: false, lastUpdated: SERVER_TIME, lastItemImage: '', lastItemAlbumId: 'a1', lastItemLink: 'https://l', lastItemAddedByAvatar: '' } },
 
   // Stickers. Live stickers are written by the API; browsers write the /test twin only.
   // SQLite keeps no test collections, so the policy side has no twin sticker to
@@ -333,6 +319,21 @@ const BASES = [
 
 /** Writes no one may make. Judged as-is, not mutated. */
 const FORBIDDEN = [
+  { name: 'live list edit', as: ALICE, op: 'update', path: 'lists/own', data: { title: 'renamed', isPublic: false, lastUpdated: SERVER_TIME } },
+  { name: 'live collab list edit', as: ALICE, op: 'update', path: 'lists/collab', data: { itemCount: incrementBy(1), lastUpdated: SERVER_TIME, lastItemImage: 'https://i' } },
+  { name: 'live collab list album preview', as: ALICE, op: 'update', path: 'lists/collab', data: { itemCount: incrementBy(1), lastUpdated: SERVER_TIME, lastItemImage: '', lastItemAlbumId: 'a1' } },
+  { name: 'live list delete', as: ALICE, op: 'delete', path: 'lists/own' },
+  { name: 'live list item', as: ALICE, op: 'create', path: 'lists/own/items/new', data: { type: 'album', userText: '', order: 1, albumId: 'a1', albumTitle: 'T', albumArtist: 'A', timestamp: SERVER_TIME, addedByUserId: ALICE, addedByUsername: 'alice' } },
+  { name: 'live collab list item', as: ALICE, op: 'create', path: 'lists/collab/items/new', data: { type: 'custom', userText: 'x', order: 1, title: 'T', linkUrl: 'https://l' } },
+  { name: 'live list item edit', as: ALICE, op: 'update', path: 'lists/own/items/it1', data: { userText: 'changed', order: 2 } },
+  { name: 'live list item delete', as: ALICE, op: 'delete', path: 'lists/own/items/it1' },
+  { name: 'live private collab list edit by owner', as: BOB, op: 'update', path: 'lists/privcollab', data: { title: 'renamed', lastUpdated: SERVER_TIME } },
+  { name: 'live private collab list item by owner', as: BOB, op: 'create', path: 'lists/privcollab/items/new', data: { type: 'custom', userText: 'x', order: 1, title: 'T' } },
+  { name: 'live private collab list item delete by owner', as: BOB, op: 'delete', path: 'lists/privcollab/items/pc1' },
+  { name: 'live collab list item delete', as: ALICE, op: 'delete', path: 'lists/collab/items/c1' },
+  { name: 'live list item with an http link', as: ALICE, op: 'create', path: 'lists/own/items/http', data: { type: 'custom', userText: '', order: 2, title: 'T', linkUrl: 'http://a.example/x?y=1' } },
+  { name: 'live list with no preview link', as: ALICE, op: 'update', path: 'lists/own', data: { lastItemLink: '', lastUpdated: SERVER_TIME } },
+  { name: 'live collab list preview link', as: ALICE, op: 'update', path: 'lists/collab', data: { lastItemLink: 'https://a.example/album', lastUpdated: SERVER_TIME } },
   { name: 'live sticker by a member', as: ALICE, op: 'create', path: 'stickers/new', data: { userId: ALICE, albumId: 'alb', text: 'wow', position: { x: 0.5, y: 0.5 }, sticker: '/s.webp', timestamp: SERVER_TIME, albumName: 'Album' } },
   { name: 'live sticker edit by its owner', as: ALICE, op: 'update', path: 'stickers/s1', data: { text: 'edited', editedAt: SERVER_TIME } },
   { name: 'live sticker delete by its owner', as: ALICE, op: 'delete', path: 'stickers/s1' },

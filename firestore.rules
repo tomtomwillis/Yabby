@@ -782,6 +782,8 @@ service cloud.firestore {
     // Lists - user-created music lists, plus the /test sandbox twin.
     // Private lists are readable only by their owner. Queries must constrain
     // to isPublic == true or userId == auth.uid (rules are not filters).
+    // Live lists are written only by the backend (SQLite first, copied here),
+    // so a browser may write the sandbox twin and nothing else.
     match /{listCollection}/{listId} {
       allow get: if isListCollection(listCollection) && isSignedIn()
         && (resource.data.get('isPublic', true) != false || resource.data.userId == request.auth.uid);
@@ -789,7 +791,7 @@ service cloud.firestore {
       allow list: if isListCollection(listCollection) && isSignedIn()
         && (resource.data.isPublic == true || resource.data.userId == request.auth.uid);
 
-      allow create: if isListCollection(listCollection) && isSignedIn()
+      allow create: if listCollection == 'testLists' && isSignedIn()
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.keys().hasOnly(['title', 'userId', 'username', 'timestamp', 'itemCount', 'isPublic', 'isCollaborative', 'lastUpdated', 'lastItemImage', 'lastItemAlbumId', 'lastItemLink', 'lastItemAddedByAvatar'])
         && validString(request.resource.data.title, 1, 200)
@@ -799,7 +801,7 @@ service cloud.firestore {
         && request.resource.data.timestamp == request.time
         && request.resource.data.lastUpdated == request.time;
 
-      allow update: if isListCollection(listCollection) && isOwner(resource.data.userId)
+      allow update: if listCollection == 'testLists' && isOwner(resource.data.userId)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'itemCount', 'isPublic', 'isCollaborative', 'lastUpdated', 'lastItemImage', 'lastItemAlbumId', 'lastItemLink', 'lastItemAddedByAvatar'])
         && validString(request.resource.data.title, 1, 200)
         && validLastItemAlbumId(request.resource.data)
@@ -807,7 +809,7 @@ service cloud.firestore {
         && request.resource.data.lastUpdated == request.time;
 
       // A private list is its owner's alone, collaborative or not, as for reading.
-      allow update: if isListCollection(listCollection) && isSignedIn()
+      allow update: if listCollection == 'testLists' && isSignedIn()
         && resource.data.isCollaborative == true
         && resource.data.get('isPublic', true) != false
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'itemCount', 'lastUpdated', 'lastItemImage', 'lastItemAlbumId', 'lastItemLink', 'lastItemAddedByAvatar'])
@@ -816,7 +818,7 @@ service cloud.firestore {
         && validLastItemLink(request.resource.data)
         && request.resource.data.lastUpdated == request.time;
 
-      allow delete: if isListCollection(listCollection) && isOwner(resource.data.userId);
+      allow delete: if listCollection == 'testLists' && isOwner(resource.data.userId);
 
       match /items/{itemId} {
         // Items inherit the parent list's visibility (one billed read per request)
@@ -824,19 +826,19 @@ service cloud.firestore {
           && (get(/databases/$(database)/documents/$(listCollection)/$(listId)).data.get('isPublic', true) != false
             || get(/databases/$(database)/documents/$(listCollection)/$(listId)).data.userId == request.auth.uid);
 
-        allow create, update: if isListCollection(listCollection) && isSignedIn()
+        allow create, update: if listCollection == 'testLists' && isSignedIn()
           && get(/databases/$(database)/documents/$(listCollection)/$(listId)).data.userId == request.auth.uid
           && isValidListItem(request.resource.data);
 
-        allow delete: if isListCollection(listCollection) && isSignedIn()
+        allow delete: if listCollection == 'testLists' && isSignedIn()
           && get(/databases/$(database)/documents/$(listCollection)/$(listId)).data.userId == request.auth.uid;
 
-        allow create, update: if isListCollection(listCollection) && isSignedIn()
+        allow create, update: if listCollection == 'testLists' && isSignedIn()
           && get(/databases/$(database)/documents/$(listCollection)/$(listId)).data.isCollaborative == true
           && get(/databases/$(database)/documents/$(listCollection)/$(listId)).data.get('isPublic', true) != false
           && isValidListItem(request.resource.data);
 
-        allow delete: if isListCollection(listCollection) && isSignedIn()
+        allow delete: if listCollection == 'testLists' && isSignedIn()
           && get(/databases/$(database)/documents/$(listCollection)/$(listId)).data.isCollaborative == true
           && get(/databases/$(database)/documents/$(listCollection)/$(listId)).data.get('isPublic', true) != false;
       }
