@@ -26,7 +26,7 @@ import {
 } from 'firebase/firestore';
 
 import { db } from '../../firebaseConfig';
-import { trackedGetDoc, trackedGetDocs } from '../../utils/firestoreMetrics';
+import { trackedGetDoc, trackedGetDocsFromServer } from '../../utils/firestoreMetrics';
 import { clearUserCache } from '../../utils/userCache';
 import { apiRequest, ApiError, readArea, writeArea } from '../client';
 import { sourceFor } from '../dataSource';
@@ -116,7 +116,7 @@ export function boardPage(board: Board, page: PageQuery): Promise<BoardPage> {
         ...(page.crossPosted ? [where('showOnMain', '==', true)] : []),
         ...(page.status ? [where('status', '==', page.status)] : []),
       ];
-      const snapshot = await trackedGetDocs(
+      const snapshot = await trackedGetDocsFromServer(
         query(
           collection(db, board),
           ...filters,
@@ -160,7 +160,7 @@ export function getReplies(board: Board, postId: string): Promise<AreaDoc[]> {
     board,
     async () => docsFromWire(await apiRequest('GET', path(board, 'posts', postId, 'replies'))),
     async () =>
-      docsFromSnapshot(await trackedGetDocs(query(collection(db, board, postId, 'replies'), orderBy('timestamp', 'asc')))),
+      docsFromSnapshot(await trackedGetDocsFromServer(query(collection(db, board, postId, 'replies'), orderBy('timestamp', 'asc')))),
   );
 }
 
@@ -182,7 +182,7 @@ export function replyPreviews(board: Board, postIds: string[], count: number): P
       const previews = await Promise.all(
         postIds.map(async (id) => {
           try {
-            const snapshot = await trackedGetDocs(
+            const snapshot = await trackedGetDocsFromServer(
               query(collection(db, board, id, 'replies'), orderBy('timestamp', 'desc'), limitTo(count)),
             );
             return { id, docs: docsFromSnapshot(snapshot) };

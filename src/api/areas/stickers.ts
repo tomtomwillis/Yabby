@@ -20,7 +20,7 @@ import {
 } from 'firebase/firestore';
 
 import { db } from '../../firebaseConfig';
-import { trackedGetDocs } from '../../utils/firestoreMetrics';
+import { trackedGetDocsFromServer } from '../../utils/firestoreMetrics';
 import { apiRequest, readArea, writeArea } from '../client';
 import { docsFromSnapshot, docsFromWire, type AreaDoc } from '../wire';
 
@@ -35,7 +35,7 @@ export function allStickers(): Promise<AreaDoc[]> {
   return readArea(
     AREA,
     async () => docsFromWire(await apiRequest('GET', '/stickers')),
-    async () => docsFromSnapshot(await trackedGetDocs(stickers())),
+    async () => docsFromSnapshot(await trackedGetDocsFromServer(stickers())),
   );
 }
 
@@ -47,7 +47,7 @@ export function recentStickers(count?: number): Promise<AreaDoc[]> {
     async () => docsFromWire(await apiRequest('GET', `/stickers?order=recent${suffix}`)),
     async () => {
       const ordered = query(stickers(), orderBy('timestamp', 'desc'));
-      return docsFromSnapshot(await trackedGetDocs(count === undefined ? ordered : query(ordered, limit(count))));
+      return docsFromSnapshot(await trackedGetDocsFromServer(count === undefined ? ordered : query(ordered, limit(count))));
     },
   );
 }
@@ -70,13 +70,13 @@ export function randomStickers(count: number): Promise<AreaDoc[]> {
     async () => {
       const from = randomDocId();
       const scanned = docsFromSnapshot(
-        await trackedGetDocs(query(stickers(), orderBy(documentId()), startAt(from), limit(count))),
+        await trackedGetDocsFromServer(query(stickers(), orderBy(documentId()), startAt(from), limit(count))),
       );
       // The window runs off the end of the collection when the random key
       // lands near it, so wrap back round to the start for the shortfall.
       if (scanned.length >= count) return scanned;
       const wrapped = docsFromSnapshot(
-        await trackedGetDocs(query(stickers(), orderBy(documentId()), endBefore(from), limit(count - scanned.length))),
+        await trackedGetDocsFromServer(query(stickers(), orderBy(documentId()), endBefore(from), limit(count - scanned.length))),
       );
       return [...scanned, ...wrapped];
     },
@@ -92,7 +92,7 @@ export function stickersOnAlbums(albumIds: string[]): Promise<AreaDoc[]> {
     async () => docsFromWire(await apiRequest('GET', `/stickers?albums=${albumIds.map(encodeURIComponent).join(',')}`)),
     async () =>
       docsFromSnapshot(
-        await trackedGetDocs(
+        await trackedGetDocsFromServer(
           albumIds.length === 1
             ? query(stickers(), where('albumId', '==', albumIds[0]))
             : query(stickers(), where('albumId', 'in', albumIds)),

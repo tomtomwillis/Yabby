@@ -1,6 +1,7 @@
 import {
   getDoc as _getDoc,
   getDocs as _getDocs,
+  getDocsFromServer as _getDocsFromServer,
   onSnapshot as _onSnapshot,
   setDoc as _setDoc,
   addDoc as _addDoc,
@@ -145,6 +146,15 @@ export async function trackedGetDoc<T = DocumentData>(ref: DocumentReference<T>)
 
 export async function trackedGetDocs<T = DocumentData>(q: Query<T>): Promise<QuerySnapshot<T>> {
   const snap = await _getDocs(q);
+  record({ op: 'getDocs', path: pathOf(q as unknown as Query, 'query'), count: snap.size, caller: callerFrame() });
+  return snap;
+}
+
+/** As trackedGetDocs, but never answered from the local cache. Offline, a
+ *  plain getDocs resolves with whatever the cache holds (often nothing), so a
+ *  page would show an empty list where it should show its error. */
+export async function trackedGetDocsFromServer<T = DocumentData>(q: Query<T>): Promise<QuerySnapshot<T>> {
+  const snap = await _getDocsFromServer(q);
   record({ op: 'getDocs', path: pathOf(q as unknown as Query, 'query'), count: snap.size, caller: callerFrame() });
   return snap;
 }

@@ -12,7 +12,7 @@
 import { collection, doc, limit, orderBy, query, where } from 'firebase/firestore';
 
 import { db } from '../../firebaseConfig';
-import { trackedGetDoc, trackedGetDocs } from '../../utils/firestoreMetrics';
+import { trackedGetDoc, trackedGetDocsFromServer } from '../../utils/firestoreMetrics';
 import { apiRequest, ApiError, readArea, writeArea } from '../client';
 import { docsFromSnapshot, docsFromWire, fromWire, type AreaDoc } from '../wire';
 import type { SaveRequest } from '../../components/listDraft';
@@ -35,7 +35,7 @@ export function publicListsByUpdate(count?: number): Promise<AreaDoc[]> {
     async () => docsFromWire(await apiRequest('GET', `/lists?scope=public&order=updated${suffix}`)),
     async () => {
       const ordered = query(lists(), where('isPublic', '==', true), orderBy('lastUpdated', 'desc'));
-      return docsFromSnapshot(await trackedGetDocs(count === undefined ? ordered : query(ordered, limit(count))));
+      return docsFromSnapshot(await trackedGetDocsFromServer(count === undefined ? ordered : query(ordered, limit(count))));
     },
   );
 }
@@ -45,7 +45,7 @@ export function publicLists(): Promise<AreaDoc[]> {
   return readArea(
     AREA,
     async () => docsFromWire(await apiRequest('GET', '/lists?scope=public')),
-    async () => docsFromSnapshot(await trackedGetDocs(query(lists(), where('isPublic', '==', true)))),
+    async () => docsFromSnapshot(await trackedGetDocsFromServer(query(lists(), where('isPublic', '==', true)))),
   );
 }
 
@@ -55,7 +55,7 @@ export function myLists(uid: string): Promise<AreaDoc[]> {
   return readArea(
     AREA,
     async () => docsFromWire(await apiRequest('GET', '/lists?scope=mine')),
-    async () => docsFromSnapshot(await trackedGetDocs(query(lists(), where('userId', '==', uid)))),
+    async () => docsFromSnapshot(await trackedGetDocsFromServer(query(lists(), where('userId', '==', uid)))),
   );
 }
 
@@ -87,7 +87,7 @@ export function getList(listId: string): Promise<ListWithItems | null> {
     async () => {
       const snap = await trackedGetDoc(doc(db, 'lists', listId));
       if (!snap.exists()) return null;
-      const items = docsFromSnapshot(await trackedGetDocs(query(itemsOf(listId), orderBy('order', 'asc'))));
+      const items = docsFromSnapshot(await trackedGetDocsFromServer(query(itemsOf(listId), orderBy('order', 'asc'))));
       return { list: { id: snap.id, data: snap.data() }, items };
     },
   );
