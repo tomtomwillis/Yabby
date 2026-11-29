@@ -48,7 +48,7 @@ Use this table to decide how much care an update needs and how to verify it. Kee
 | hls.js | `/cinema` live stream | **Manual**: Playwright's Chromium lacks H.264/AAC |
 | butterchurn, butterchurn-presets | Audio visualiser (`useAudioEngine`) | **Manual**: needs MP3 playback |
 | js-md5 | Navidrome auth token | `/test` status row "Navidrome" |
-| @tdanks2000/tmdb-wrapper | Film club search box | **Manual**: search a film on `/film-club-submit` |
+| @api-wrappers/tmdb-wrapper | Film club search box | **Manual**: search a film on `/film-club-submit` |
 | @xterm/* | Beets terminal in media manager | **Manual**: admin only, and the test account is not admin |
 | react-icons | Icons | smoke test |
 | vite-plugin-pwa | Service worker | Build prints "PWA … files generated" |

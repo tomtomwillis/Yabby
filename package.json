@@ -13,7 +13,7 @@
     "test:policy": "firebase emulators:exec --only firestore --project demo-yabby-policy \"node --test tests/policy-diff/policyDiff.test.mjs\""
   },
   "dependencies": {
-    "@tdanks2000/tmdb-wrapper": "^2.0.0",
+    "@api-wrappers/tmdb-wrapper": "^2.2.0",
     "@types/leaflet": "^1.9.21",
     "@types/marked": "^5.0.2",
     "@xterm/addon-fit": "^0.11.0",

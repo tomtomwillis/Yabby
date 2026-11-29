@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { TMDB } from '@tdanks2000/tmdb-wrapper';
+import { TMDB } from '@api-wrappers/tmdb-wrapper';
 import './FilmSearchBox.css';
 
 interface TmdbMovie {
