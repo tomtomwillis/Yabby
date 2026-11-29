@@ -58,7 +58,7 @@ Free tier (50k reads/day) — minimising reads is critical:
 
 ### Data Migration (Firestore → SQLite, in progress)
 
-Areas move off Firestore one at a time. **Travel and stickers read from SQLite** (since 2026-11-08), through `src/api/areas/`; sticker writes go to the API, which writes SQLite first and copies the change to Firestore. Everything else still reads Firestore, and every Firestore write is also reported to a SQLite shadow (`POST /api/data/shadow`).
+Areas move off Firestore one at a time. **Travel, stickers, lists and boards read from SQLite** (travel and stickers since 2026-11-08, lists 2026-11-21, boards 2026-11-29), through `src/api/areas/`. Sticker, list and board writes go to the API, which writes SQLite first and copies the change to Firestore; travel writes go to `VITE_TRAVEL_API_URL` as before. Browsers can no longer write `stickers` or `lists` to Firestore; boards (`messages`, `news`, `filmClubMessages`, `issues`) are locked down the same way once 48 h pass with no direct writes. Everything else still reads Firestore, and every Firestore write is also reported to a SQLite shadow (`POST /api/data/shadow`).
 
 - **Moved areas:** components call the area module (`src/api/areas/<area>.ts`), never Firestore for that collection. Each read goes through `readArea`, which follows the flag (`GET /api/data/source`, from `/yabbyville/data/data-source.json` on the host) and falls back to Firestore on a network error, timeout or 5xx. Writes go through `writeArea` and never fall back. To move another area, follow `backend_server/data/AREA_MOVE.md`.
 
