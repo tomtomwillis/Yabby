@@ -41,7 +41,7 @@ interface AdminPanelProps {
 const AdminPanel: React.FC<AdminPanelProps> = ({ events, onClose, onEdit, onRemove, onAccepted }) => {
   const [pitches, setPitches] = useState<PitchRow[] | null>(null);
   const [members, setMembers] = useState<Named[]>([]);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState('');
   const [accepting, setAccepting] = useState<string | null>(null);
   const [error, setError] = useState('');
 
@@ -64,7 +64,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ events, onClose, onEdit, onRemo
       })
       .catch((err) => {
         console.error('Loading pitches failed:', err);
-        if (live) setFailed(true);
+        if (live) setFailed((err as { code?: string }).code ?? 'unknown error');
       });
     return () => {
       live = false;
@@ -137,7 +137,12 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ events, onClose, onEdit, onRemo
         </div>
 
         <h3 className="yas-admin-heading">Pitches</h3>
-        {failed && <p className="yas-form-note is-warn">Couldn't load the pitches.</p>}
+        {failed && (
+          <p className="yas-form-note is-warn">
+            Couldn't load the pitches ({failed}).
+            {failed === 'permission-denied' && ' The YAS27 rules may not be deployed to this Firebase project yet.'}
+          </p>
+        )}
         {error && <p className="yas-form-note is-warn" role="alert">{error}</p>}
         {!failed && !pitches && <p className="yas-form-note">Loading pitches…</p>}
         {pitches?.length === 0 && <p className="yas-form-note">No pitches yet.</p>}

@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import type { PitchRoom } from '../../api/areas/boards';
 import { normalizeSiteUrl, sanitizeText } from '../../utils/sanitise';
 import type { Named } from '../basic/tagging/tagSources';
 import HostPicker from './HostPicker';
@@ -14,12 +13,13 @@ import {
   lengthLabel,
   loadTimetable,
   saveTimetable,
+  type EventRoom,
   type TimetableEvent,
 } from './timetableData';
 
 /** What the editor opens with: an event being changed (it has an id), or a
  *  new one — blank, at a slot, or filled from a pitch being accepted. */
-export type EventDraft = Partial<TimetableEvent> & { start: string; room: PitchRoom };
+export type EventDraft = Partial<TimetableEvent> & { start: string; room: EventRoom };
 
 interface EventEditorProps {
   draft: EventDraft;
@@ -33,7 +33,7 @@ interface EventEditorProps {
 const EventEditor: React.FC<EventEditorProps> = ({ draft, onCancel, onSaved }) => {
   const [title, setTitle] = useState(draft.title ?? '');
   const [start, setStart] = useState(draft.start);
-  const [room, setRoom] = useState<PitchRoom>(draft.room);
+  const [room, setRoom] = useState<EventRoom>(draft.room);
   const [minutes, setMinutes] = useState(draft.minutes ?? 60);
   const [description, setDescription] = useState(draft.description ?? '');
   const [docUrl, setDocUrl] = useState(draft.docUrl ?? '');
@@ -101,8 +101,9 @@ const EventEditor: React.FC<EventEditorProps> = ({ draft, onCancel, onSaved }) =
         </select>
 
         <label htmlFor="yas-ev-room">Room</label>
-        <select id="yas-ev-room" value={room} onChange={(e) => setRoom(e.target.value as PitchRoom)}>
+        <select id="yas-ev-room" value={room} onChange={(e) => setRoom(e.target.value as EventRoom)}>
           {ROOMS.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+          <option value="both">Both rooms</option>
         </select>
 
         <label htmlFor="yas-ev-length">Length</label>

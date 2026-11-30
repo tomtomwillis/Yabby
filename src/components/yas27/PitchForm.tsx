@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { auth } from '../../firebaseConfig';
 import { createPost, type Pitch, type PitchRoom } from '../../api/areas/boards';
+
+type PitchRoomChoice = Pitch['room'];
 import { loadUserProfile } from '../../utils/userCache';
 import { normalizeSiteUrl, sanitizeHtml, sanitizeText } from '../../utils/sanitise';
 import { SITE_ORIGIN } from '../../utils/tagCommands';
@@ -49,7 +51,7 @@ interface PitchFormProps {
 
 const PitchForm: React.FC<PitchFormProps> = ({ initialStart, initialRoom, events, onCancel, onSent }) => {
   const [start, setStart] = useState(initialStart);
-  const [room, setRoom] = useState<PitchRoom | 'any'>(initialRoom);
+  const [room, setRoom] = useState<PitchRoomChoice>(initialRoom);
   const [minutes, setMinutes] = useState(60);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -117,8 +119,9 @@ const PitchForm: React.FC<PitchFormProps> = ({ initialStart, initialRoom, events
         </select>
 
         <label htmlFor="yas-room">Room</label>
-        <select id="yas-room" value={room} onChange={(e) => setRoom(e.target.value as PitchRoom | 'any')}>
+        <select id="yas-room" value={room} onChange={(e) => setRoom(e.target.value as PitchRoomChoice)}>
           {ROOMS.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+          <option value="both">Both rooms</option>
           <option value="any">Don't mind</option>
         </select>
 

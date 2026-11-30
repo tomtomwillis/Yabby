@@ -107,6 +107,13 @@
   cursor: pointer;
 }
 
+.yas-tt-event.is-both {
+  align-items: center;
+  text-align: center;
+  border-left: 0;
+  border-top: 3px solid #111;
+}
+
 .yas-tt-event:hover,
 .yas-tt-event:focus-visible {
   background: #fbf6b0;

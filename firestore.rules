@@ -153,16 +153,17 @@ service cloud.firestore {
         || isAdmin();
     }
 
-    // A YAS27 pitch. start and room are preferences ('any' = don't mind): an
-    // admin places accepted pitches on the timetable, so nothing here reserves
-    // a slot. hosts are member uids; rules cannot loop to check each one.
+    // A YAS27 pitch. start and room are preferences ('any' = don't mind,
+    // 'both' = the two rooms together): an admin places accepted pitches on
+    // the timetable, so nothing here reserves a slot. hosts are member uids;
+    // rules cannot loop to check each one.
     function isValidPitch(p) {
       return p is map
         && p.keys().hasAll(['title', 'start', 'room', 'minutes', 'hosts'])
         && p.keys().hasOnly(['title', 'start', 'room', 'minutes', 'hosts', 'docUrl'])
         && validString(p.title, 1, 120)
         && p.start is string && p.start.matches('^(any|1[1-5]:(00|15|30|45))$')
-        && p.room in ['main', 'function', 'any']
+        && p.room in ['main', 'function', 'both', 'any']
         && p.minutes is int && p.minutes >= 15 && p.minutes <= 120 && p.minutes % 15 == 0
         && p.hosts is list && p.hosts.size() <= 10
         && (!('docUrl' in p) || (validString(p.docUrl, 1, 500) && p.docUrl.matches('^https://.+')));

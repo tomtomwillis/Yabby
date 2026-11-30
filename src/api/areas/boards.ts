@@ -246,11 +246,12 @@ export interface NewPost {
 export type PitchRoom = 'main' | 'function';
 
 /** A YAS27 pitch. start ('HH:MM') and room are preferences, 'any' when the
- *  member does not mind; hosts are the uids of the members running it. */
+ *  member does not mind and 'both' for the two rooms together; hosts are the
+ *  uids of the members running it. */
 export interface Pitch {
   title: string;
   start: string;
-  room: PitchRoom | 'any';
+  room: PitchRoom | 'both' | 'any';
   minutes: number;
   hosts: string[];
   docUrl?: string;

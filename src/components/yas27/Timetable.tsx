@@ -7,6 +7,7 @@ import {
   QUARTERS,
   ROOMS,
   eventAt,
+  roomLabel,
   timeRange,
   toMinutes,
   toTime,
@@ -60,26 +61,27 @@ const Timetable: React.FC<TimetableProps> = ({ events, loading, onPick, onSelect
         </button>,
       );
     }
-    for (const event of events.filter((e) => e.room === room.id)) {
-      const quarters = event.minutes / QUARTER;
-      cells.push(
-        <button
-          key={event.id}
-          type="button"
-          className="yas-tt-event"
-          style={{ gridRow: `${quarterRow(toMinutes(event.start))} / span ${quarters}`, gridColumn: column }}
-          onClick={() => onSelect(event)}
-          aria-label={`${event.title}, ${timeRange(event)}, ${room.label.toLowerCase()}. Show details`}
-        >
-          <span className="yas-tt-event-time">{timeRange(event)}</span>
-          <span className="yas-tt-event-title">{event.title}</span>
-          {event.hosts.length > 0 && (
-            <span className="yas-tt-event-hosts">{event.hosts.map((h) => h.name).join(', ')}</span>
-          )}
-        </button>,
-      );
-    }
   });
+
+  for (const event of events) {
+    const column = event.room === 'both' ? '2 / 4' : ROOMS.findIndex((r) => r.id === event.room) + 2;
+    cells.push(
+      <button
+        key={event.id}
+        type="button"
+        className={`yas-tt-event${event.room === 'both' ? ' is-both' : ''}`}
+        style={{ gridRow: `${quarterRow(toMinutes(event.start))} / span ${event.minutes / QUARTER}`, gridColumn: column }}
+        onClick={() => onSelect(event)}
+        aria-label={`${event.title}, ${timeRange(event)}, ${roomLabel(event.room).toLowerCase()}. Show details`}
+      >
+        <span className="yas-tt-event-time">{timeRange(event)}{event.room === 'both' ? ' · both rooms' : ''}</span>
+        <span className="yas-tt-event-title">{event.title}</span>
+        {event.hosts.length > 0 && (
+          <span className="yas-tt-event-hosts">{event.hosts.map((h) => h.name).join(', ')}</span>
+        )}
+      </button>,
+    );
+  }
 
   return (
     <div className="yas-tt" aria-busy={loading}>

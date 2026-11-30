@@ -21,8 +21,15 @@ export const ROOMS: { id: PitchRoom; label: string }[] = [
   { id: 'function', label: 'Function room' },
 ];
 
-export const roomLabel = (room: PitchRoom | 'any') =>
-  room === 'any' ? "Don't mind" : ROOMS.find((r) => r.id === room)?.label ?? room;
+/** Where an event on the day is: one room, or both for something the whole
+ *  symposium comes to. */
+export type EventRoom = PitchRoom | 'both';
+
+export const roomLabel = (room: EventRoom | 'any') =>
+  room === 'any' ? "Don't mind" : room === 'both' ? 'Both rooms' : ROOMS.find((r) => r.id === room)?.label ?? room;
+
+/** Whether two placements share a room. */
+const sharesRoom = (a: EventRoom, b: EventRoom) => a === 'both' || b === 'both' || a === b;
 
 export interface TimetableHost {
   id: string;
@@ -35,7 +42,7 @@ export interface TimetableEvent {
   /** 'HH:MM', on the quarter hour. */
   start: string;
   minutes: number;
-  room: PitchRoom;
+  room: EventRoom;
   /** Names kept with the ids, so drawing the day costs no profile reads. */
   hosts: TimetableHost[];
   /** What the event is, shown in its popup. Plain text. */
@@ -92,19 +99,19 @@ export const timeRange = (event: Pick<TimetableEvent, 'start' | 'minutes'>) =>
 export function eventAt(events: TimetableEvent[], room: PitchRoom, minute: number): TimetableEvent | undefined {
   return events.find((e) => {
     const start = toMinutes(e.start);
-    return e.room === room && minute >= start && minute < start + e.minutes;
+    return sharesRoom(e.room, room) && minute >= start && minute < start + e.minutes;
   });
 }
 
 /** Whether an event of `minutes` starting at `start` fits in `room` before
  *  the doors close and without overlapping anything already placed, leaving
  *  out `ignoreId` — the event being moved. */
-export function fits(events: TimetableEvent[], room: PitchRoom, start: string, minutes: number, ignoreId?: string): boolean {
+export function fits(events: TimetableEvent[], room: EventRoom, start: string, minutes: number, ignoreId?: string): boolean {
   const from = toMinutes(start);
   const to = from + minutes;
   if (from < DAY_START || to > DAY_END) return false;
   return !events.some((e) => {
-    if (e.room !== room || e.id === ignoreId) return false;
+    if (!sharesRoom(e.room, room) || e.id === ignoreId) return false;
     const eFrom = toMinutes(e.start);
     return from < eFrom + e.minutes && eFrom < to;
   });
@@ -115,10 +122,10 @@ export function fits(events: TimetableEvent[], room: PitchRoom, start: string, m
 export function firstFit(
   events: TimetableEvent[],
   start: string,
-  room: PitchRoom | 'any',
+  room: EventRoom | 'any',
   minutes: number,
-): { start: string; room: PitchRoom } | null {
-  const rooms = room === 'any' ? ROOMS.map((r) => r.id) : [room];
+): { start: string; room: EventRoom } | null {
+  const rooms: EventRoom[] = room === 'any' ? ROOMS.map((r) => r.id) : [room];
   const starts = start === 'any' ? START_TIMES : [start];
   for (const s of starts) {
     for (const r of rooms) if (fits(events, r, s, minutes)) return { start: s, room: r };
@@ -133,7 +140,7 @@ function parseEvents(raw: unknown): TimetableEvent[] {
   return raw.filter(
     (e): e is TimetableEvent =>
       !!e && typeof e.id === 'string' && typeof e.title === 'string' && typeof e.start === 'string'
-      && typeof e.minutes === 'number' && (e.room === 'main' || e.room === 'function'),
+      && typeof e.minutes === 'number' && (e.room === 'main' || e.room === 'function' || e.room === 'both'),
   ).map((e) => ({
     ...e,
     hosts: Array.isArray(e.hosts) ? e.hosts : [],

@@ -225,6 +225,7 @@ const BASES = [
 
   { name: 'yas27 pitch', as: ALICE, op: 'create', path: 'yas27Messages/new', data: newPost({ pitch: { title: 'Quiz', start: '14:15', room: 'function', minutes: 120, hosts: [BOB, CAROL], docUrl: 'https://docs.example/plan' } }) },
   { name: "yas27 pitch, don't mind", as: ALICE, op: 'create', path: 'yas27Messages/any', data: newPost({ pitch: { title: 'Talk', start: 'any', room: 'any', minutes: 15, hosts: [] } }) },
+  { name: 'yas27 pitch, both rooms', as: ALICE, op: 'create', path: 'yas27Messages/both', data: newPost({ pitch: { title: 'Opening', start: '11:00', room: 'both', minutes: 30, hosts: [] } }) },
   { name: 'yas27 post cross-posted', as: ALICE, op: 'create', path: 'yas27Messages/chat', data: newPost({ showOnMain: true }) },
   { name: 'yas27 edit', as: ALICE, op: 'update', path: 'yas27Messages/y1', data: { text: 'edited', editedAt: SERVER_TIME } },
   { name: 'yas27 reaction', as: BOB, op: 'update', path: 'yas27Messages/y1', data: { reactedBy: arrayRemoveOf(BOB), reactionCount: incrementBy(-1) } },
