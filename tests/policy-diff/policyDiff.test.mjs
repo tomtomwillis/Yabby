@@ -139,6 +139,9 @@ const SEED = {
   'testMessages/t1': post(ALICE, 'alice'),
   'filmClubMessages/f1': post(ALICE, 'alice', { showOnMain: false }),
   'filmClubMessages/f1/replies/r1': reply(BOB, 'bob'),
+  'yas27Messages/y1': post(ALICE, 'alice', { pitch: { title: 'Zine swap', start: '11:30', room: 'main', minutes: 45, hosts: [BOB] } }),
+  'yas27Messages/y1/replies/r1': reply(BOB, 'bob'),
+  'yas27/timetable': { events: [], updatedAt: at(-1000) },
   'issues/i1': post(ALICE, 'alice', { status: 'inprogress' }),
   'issues/i1/replies/r1': reply(BOB, 'bob'),
   'news/n1': post(ADMIN, 'admin', { showOnMain: true }),
@@ -219,6 +222,14 @@ const BASES = [
   { name: 'film club reaction', as: BOB, op: 'update', path: 'filmClubMessages/f1', data: { reactedBy: arrayRemoveOf(BOB), reactionCount: incrementBy(-1) } },
   { name: 'film club reply', as: ALICE, op: 'create', path: 'filmClubMessages/f1/replies/new', data: newReply() },
   { name: 'film club delete', as: ALICE, op: 'delete', path: 'filmClubMessages/f1' },
+
+  { name: 'yas27 pitch', as: ALICE, op: 'create', path: 'yas27Messages/new', data: newPost({ pitch: { title: 'Quiz', start: '14:15', room: 'function', minutes: 120, hosts: [BOB, CAROL], docUrl: 'https://docs.example/plan' } }) },
+  { name: "yas27 pitch, don't mind", as: ALICE, op: 'create', path: 'yas27Messages/any', data: newPost({ pitch: { title: 'Talk', start: 'any', room: 'any', minutes: 15, hosts: [] } }) },
+  { name: 'yas27 post cross-posted', as: ALICE, op: 'create', path: 'yas27Messages/chat', data: newPost({ showOnMain: true }) },
+  { name: 'yas27 edit', as: ALICE, op: 'update', path: 'yas27Messages/y1', data: { text: 'edited', editedAt: SERVER_TIME } },
+  { name: 'yas27 reaction', as: BOB, op: 'update', path: 'yas27Messages/y1', data: { reactedBy: arrayRemoveOf(BOB), reactionCount: incrementBy(-1) } },
+  { name: 'yas27 reply', as: ALICE, op: 'create', path: 'yas27Messages/y1/replies/new', data: newReply() },
+  { name: 'yas27 delete by admin', as: ADMIN, op: 'delete', path: 'yas27Messages/y1' },
 
   { name: 'issue', as: ALICE, op: 'create', path: 'issues/new', data: newPost({ status: 'inprogress' }) },
   { name: 'issue resolve by poster', as: ALICE, op: 'update', path: 'issues/i1', data: { status: 'complete' } },
@@ -315,6 +326,7 @@ const BASES = [
   { name: 'wiki', as: ADMIN, op: 'set', path: 'wiki/content', data: { text: 'new wiki', updatedAt: SERVER_TIME, updatedBy: ADMIN } },
   { name: 'cinema', as: ADMIN, op: 'set', merge: true, path: 'cinema/state', data: { nextShowingAt: '2026-11-01T20:00' } },
   { name: 'cinema clear', as: ADMIN, op: 'update', path: 'cinema/state', data: { nextShowingAt: DELETE_FIELD } },
+  { name: 'yas27 timetable', as: ADMIN, op: 'set', path: 'yas27/timetable', data: { events: [{ id: 'e1', title: 'Quiz', start: '11:00', minutes: 60, room: 'main', hosts: [{ id: ALICE, name: 'alice' }] }], updatedAt: SERVER_TIME } },
 ];
 
 /** Writes no one may make. Judged as-is, not mutated. */

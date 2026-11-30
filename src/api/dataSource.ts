@@ -12,7 +12,7 @@
 
 import { onAuthStateChanged } from 'firebase/auth';
 
-import { auth } from '../firebaseConfig';
+import { auth, usingEmulators } from '../firebaseConfig';
 import { AREAS, type Area, type Source } from './areaClient';
 import { apiRequest, READ_TIMEOUT_MS } from './http';
 
@@ -67,6 +67,8 @@ export function refreshSources(): Promise<void> {
 /** The source for one area. Waits for the first answer after sign-in, which
  *  is bounded by the read timeout. */
 export async function sourceFor(area: Area): Promise<Source> {
+  // The API holds production data and cannot verify an emulator token.
+  if (usingEmulators) return 'firestore';
   const uid = auth.currentUser?.uid ?? null;
   if (uid && loadedFor !== uid) await refreshSources();
   return devOverride()[area] ?? known[area];

@@ -48,6 +48,7 @@ const HomeIndex: React.FC = () => {
     <nav className="home-index" aria-label="Site index">
       {/* Home is the tree's root, so it carries the corner the heading used to. */}
       {row('┌─', 'home', { label: '🏠 home', href: '/' })}
+      {row('├─', 'yas27', { label: '⭐️ yas27', href: '/yas27' })}
 
       {groups.map((group, gi) => {
         const isLastGroup = gi === groups.length - 1;

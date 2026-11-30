@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { onIdTokenChanged } from 'firebase/auth';
-import { auth } from '../firebaseConfig';
+import { auth, usingEmulators } from '../firebaseConfig';
 
 // The music proxy authorises <img> and <audio> by an HttpOnly cookie, since
 // neither can send a header. It is minted from the Firebase token here and
@@ -29,7 +29,7 @@ function markReady() {
 
 async function mint(): Promise<void> {
   const user = auth.currentUser;
-  if (!user) return;
+  if (!user || usingEmulators) return;
   try {
     const response = await fetch(SESSION_URL, {
       method: 'POST',

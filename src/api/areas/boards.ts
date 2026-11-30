@@ -1,6 +1,6 @@
 /**
- * Board reads and writes, for the four boards in the boards area: messages,
- * filmClubMessages, news and issues, and for the /test sandbox board
+ * Board reads and writes, for the boards in the boards area: messages,
+ * filmClubMessages, yas27Messages, news and issues, and for the /test sandbox board
  * (testMessages), which is not in the area and always uses Firestore. Reads go to the API when the flag says
  * boards read from SQLite, and to Firestore otherwise or on fallback. Writes go
  * to the API on SQLite and the old shadowed Firestore path otherwise; the
@@ -45,7 +45,7 @@ import { docsFromSnapshot, docsFromWire, fromWire, type AreaDoc } from '../wire'
 
 const AREA = 'boards';
 
-export type Board = 'messages' | 'filmClubMessages' | 'news' | 'issues' | 'testMessages';
+export type Board = 'messages' | 'filmClubMessages' | 'yas27Messages' | 'news' | 'issues' | 'testMessages';
 export type IssueStatus = 'inprogress' | 'complete';
 
 const SANDBOX: Board = 'testMessages';
@@ -197,6 +197,18 @@ export function replyPreviews(board: Board, postIds: string[], count: number): P
   );
 }
 
+/** Every YAS27 pitch, by title: the posts carrying a pitch, which orderBy on
+ *  one of its fields picks out without an index of its own. Admin only in
+ *  practice — it is read when an admin places an event on the timetable. */
+export function listPitches(): Promise<AreaDoc[]> {
+  return read(
+    'yas27Messages',
+    async () => docsFromWire(await apiRequest('GET', path('yas27Messages', 'pitches'))),
+    async () =>
+      docsFromSnapshot(await trackedGetDocsFromServer(query(collection(db, 'yas27Messages'), orderBy('pitch.title')))),
+  );
+}
+
 /** Issues still in progress, for the admin's nav badge. Counts issues without
  *  lastActivityAt too: there is no orderBy. */
 export function openIssueCount(): Promise<number> {
@@ -225,8 +237,23 @@ export interface NewPost {
   text: string;
   imageId?: string;
   poll?: { question: string; options: string[]; multiple: boolean };
-  /** Film club and news: also list the post on the message board. */
+  /** Film club, YAS27 and news: also list the post on the message board. */
   showOnMain?: boolean;
+  /** YAS27 only: the event this post proposes. */
+  pitch?: Pitch;
+}
+
+export type PitchRoom = 'main' | 'function';
+
+/** A YAS27 pitch. start ('HH:MM') and room are preferences, 'any' when the
+ *  member does not mind; hosts are the uids of the members running it. */
+export interface Pitch {
+  title: string;
+  start: string;
+  room: PitchRoom | 'any';
+  minutes: number;
+  hosts: string[];
+  docUrl?: string;
 }
 
 /** The poster's profile tally, on the Firestore branch. The API moves it in
@@ -252,6 +279,7 @@ export async function createPost(board: Board, input: NewPost, author: Author): 
     chosen.pollMultiple = input.poll.multiple;
   }
   if (input.showOnMain) chosen.showOnMain = true;
+  if (input.pitch) chosen.pitch = { ...input.pitch, hosts: [...input.pitch.hosts] };
 
   if (await onApi(board)) {
     return writeArea(AREA, async () => {

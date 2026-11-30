@@ -10,6 +10,9 @@
     "preview": "vite preview",
     "test": "node --test tests/area-client/areaClient.test.mjs tests/shadow-queue/shadowQueue.test.mjs tests/board-data/boardData.test.mjs tests/profile-draft/profileDraft.test.mjs tests/tag-commands/tagCommands.test.mjs tests/event-draft/eventDraft.test.mjs tests/calendar-filter/calendarFilter.test.mjs tests/list-draft/listDraft.test.mjs",
     "check": "npm run lint -- --max-warnings 7 && npm test && npm run build",
+    "emulators": "firebase emulators:start --only firestore,auth --project demo-yabbyville",
+    "emulators:seed": "node emulator/seed.mjs",
+    "dev:emulators": "vite --mode emulators",
     "test:policy": "firebase emulators:exec --only firestore --project demo-yabby-policy \"node --test tests/policy-diff/policyDiff.test.mjs\""
   },
   "dependencies": {
