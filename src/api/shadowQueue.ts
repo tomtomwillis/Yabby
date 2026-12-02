@@ -105,6 +105,9 @@ export function createShadowQueue(deps: QueueDeps) {
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${await deps.getToken(refresh)}`,
+        // The API may have stored a report whose answer this page never read
+        // (the tab closed, the network dropped). The id lets it skip the resend.
+        'X-Shadow-Report-Id': report.id,
       },
       body: report.body,
       keepalive: new TextEncoder().encode(report.body).length < KEEPALIVE_MAX_BYTES,

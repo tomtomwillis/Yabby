@@ -20,6 +20,7 @@ class MemoryStorage {
 /** A queue wired to a scripted API: `responses` is consumed one per request. */
 function harness({ responses = [], storage = new MemoryStorage(), uid = 'uid-alice' } = {}) {
   const sent = [];
+  const ids = [];
   const tokens = [];
   const timers = [];
   const state = { uid };
@@ -32,7 +33,9 @@ function harness({ responses = [], storage = new MemoryStorage(), uid = 'uid-ali
     },
     fetch: async (url, init) => {
       sent.push(JSON.parse(init.body));
+      ids.push(init.headers['X-Shadow-Report-Id']);
       const next = responses.length ? responses.shift() : 200;
+      if (next === 'unload') return new Promise(() => {});
       if (next === 'offline') throw new TypeError('Failed to fetch');
       return new Response(null, { status: next });
     },
@@ -43,7 +46,7 @@ function harness({ responses = [], storage = new MemoryStorage(), uid = 'uid-ali
     url: '/api/data/shadow',
   });
 
-  return { queue, sent, tokens, timers, storage, state };
+  return { queue, sent, ids, tokens, timers, storage, state };
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -133,6 +136,29 @@ test('the queue keeps its order and stops at the first failure', async () => {
   await h.queue.flush();
   assert.deepStrictEqual(h.sent.slice(-3).map((report) => report.path), ['messages/p1', 'messages/p2', 'messages/p3']);
   assert.strictEqual(h.queue.pending('uid-alice'), 0);
+});
+
+test('a report resent after the page closed mid-send carries the same id, so the API can skip it', async () => {
+  // The first page's request reaches the API but the page never reads the
+  // answer, so the report is still queued when the next page loads.
+  const storage = new MemoryStorage();
+  const closed = harness({ responses: ['unload'], storage });
+  closed.queue.enqueue(body(1));
+  await settle();
+
+  const reloaded = harness({ storage });
+  await reloaded.queue.flush();
+  assert.strictEqual(reloaded.sent.length, 1);
+  assert.ok(closed.ids[0], 'the report goes out with an id');
+  assert.strictEqual(reloaded.ids[0], closed.ids[0]);
+});
+
+test('a 401 retry carries the same id', async () => {
+  const h = harness({ responses: [401, 200] });
+  h.queue.enqueue(body(1));
+  await settle();
+  assert.ok(h.ids[0]);
+  assert.strictEqual(h.ids[1], h.ids[0]);
 });
 
 test('reports survive a reload through storage, per uid', async () => {
