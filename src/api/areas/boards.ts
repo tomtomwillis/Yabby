@@ -53,9 +53,15 @@ const path = (board: Board, ...rest: string[]) => `/boards/${board}/${rest.map(e
 /** Every board but the sandbox writes through the API, whatever the read flag says. */
 const onApi = (board: Board) => Promise.resolve(board !== SANDBOX);
 
-/** readArea for a board in the area; the sandbox reads Firestore. */
+/** Boards that live in SQLite only: no Firestore copy to fall back to. */
+const SQLITE_ONLY: Board[] = ['yas27Messages'];
+
+/** readArea for a board in the area; the sandbox reads Firestore, and a
+ *  SQLite-only board reads the API whatever the flag says. */
 function read<T>(board: Board, fromApi: () => Promise<T>, fromFirestore: () => Promise<T>): Promise<T> {
-  return board === SANDBOX ? fromFirestore() : readArea(AREA, fromApi, fromFirestore);
+  if (board === SANDBOX) return fromFirestore();
+  if (SQLITE_ONLY.includes(board)) return fromApi();
+  return readArea(AREA, fromApi, fromFirestore);
 }
 const nowStamp = () => Timestamp.fromMillis(Date.now());
 
@@ -200,13 +206,8 @@ export function replyPreviews(board: Board, postIds: string[], count: number): P
 /** Every YAS27 pitch, by title: the posts carrying a pitch, which orderBy on
  *  one of its fields picks out without an index of its own. Admin only in
  *  practice — it is read when an admin places an event on the timetable. */
-export function listPitches(): Promise<AreaDoc[]> {
-  return read(
-    'yas27Messages',
-    async () => docsFromWire(await apiRequest('GET', path('yas27Messages', 'pitches'))),
-    async () =>
-      docsFromSnapshot(await trackedGetDocsFromServer(query(collection(db, 'yas27Messages'), orderBy('pitch.title')))),
-  );
+export async function listPitches(): Promise<AreaDoc[]> {
+  return docsFromWire(await apiRequest('GET', path('yas27Messages', 'pitches')));
 }
 
 /** Issues still in progress, for the admin's nav badge. Counts issues without

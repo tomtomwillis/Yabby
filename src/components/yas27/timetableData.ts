@@ -1,13 +1,10 @@
-import { doc } from 'firebase/firestore';
-import { db } from '../../firebaseConfig';
-import { trackedGetDoc } from '../../utils/firestoreMetrics';
-import { setDocShadowed, SERVER_TIME } from '../../api/shadow';
+import { apiRequest } from '../../api/client';
 import type { PitchRoom } from '../../api/areas/boards';
 
 /*
- * The symposium's day, 11:00–16:00, in two rooms. The timetable is one
- * document, yas27/timetable, so the page reads the whole day in one get.
- * Only admins write it (firestore.rules); pitches live on the board.
+ * The symposium's day, 11:00–16:00, in two rooms. The timetable is one row
+ * in the API's store (backend_server/routes/areas/yas27.js), read whole in one
+ * request. Only admins write it; pitches live on the board.
  */
 
 export const DAY_START = 11 * 60;
@@ -133,8 +130,6 @@ export function firstFit(
   return null;
 }
 
-const timetableRef = () => doc(db, 'yas27', 'timetable');
-
 function parseEvents(raw: unknown): TimetableEvent[] {
   if (!Array.isArray(raw)) return [];
   return raw.filter(
@@ -149,9 +144,11 @@ function parseEvents(raw: unknown): TimetableEvent[] {
   }));
 }
 
+const TIMETABLE = '/yas27/timetable';
+
 export async function loadTimetable(): Promise<TimetableEvent[]> {
-  const snap = await trackedGetDoc(timetableRef());
-  return snap.exists() ? parseEvents(snap.data().events) : [];
+  const body = await apiRequest<{ events: unknown }>('GET', TIMETABLE);
+  return parseEvents(body.events);
 }
 
 /** Admin only. Writes the whole day: the caller reads it fresh first, so two
@@ -171,5 +168,5 @@ export async function saveTimetable(events: TimetableEvent[]): Promise<void> {
     if (e.postId) out.postId = e.postId;
     return out;
   });
-  await setDocShadowed(timetableRef(), { events: clean, updatedAt: SERVER_TIME });
+  await apiRequest('PUT', TIMETABLE, { body: { events: clean } });
 }
