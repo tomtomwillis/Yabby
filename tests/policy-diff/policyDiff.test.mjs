@@ -136,7 +136,6 @@ const SEED = {
   'messages/poll': post(ALICE, 'alice', { pollQuestion: 'which?', pollOptions: ['a', 'b', 'c'], pollMultiple: false, pollVotes: { [BOB]: [0] } }),
   'messages/m1/replies/r1': reply(BOB, 'bob'),
   'messages/m0': post(ALICE, 'alice', { replyCount: 0 }),
-  'testMessages/t1': post(ALICE, 'alice'),
   'filmClubMessages/f1': post(ALICE, 'alice', { showOnMain: false }),
   'filmClubMessages/f1/replies/r1': reply(BOB, 'bob'),
   'issues/i1': post(ALICE, 'alice', { status: 'inprogress' }),
@@ -194,13 +193,6 @@ const fullEvent = (userId, username) => ({
 });
 
 const BASES = [
-  // Boards. Live boards are written by the API; browsers write the /test twin only.
-  // SQLite keeps no test collections, so only the creates can be compared.
-  { name: 'sandbox post with poll', as: ALICE, op: 'create', path: 'testMessages/newpoll', data: newPost({ pollQuestion: 'q?', pollOptions: ['x', 'y'], pollMultiple: true, pollVotes: {} }) },
-  { name: 'sandbox post with image', as: ALICE, op: 'create', path: 'testMessages/newimg', data: newPost({ text: '', imageId: 'i'.repeat(36) }) },
-  { name: 'sandbox bot post', as: ADMIN, op: 'create', path: 'testMessages/bot', data: newPost({ userId: ADMIN, username: 'Film Club Bot', isBot: true }) },
-  { name: 'sandbox post', as: ALICE, op: 'create', path: 'testMessages/new', data: newPost() },
-
   // Profiles and usernames
   { name: 'profile edit', as: ALICE, op: 'set', merge: true, path: 'users/uid-alice', data: { username: 'alice', bio: 'new bio', color: 'red', locationFlag: 'NZ' } },
   { name: 'post count', as: ALICE, op: 'update', path: 'users/uid-alice', data: { postCount: incrementBy(1) } },
@@ -216,16 +208,6 @@ const BASES = [
   { name: 'reserve name', as: BOB, op: 'set', path: 'usernames/bobby', data: { uid: BOB, username: 'Bobby' } },
   { name: 'release name', as: ALICE, op: 'delete', path: 'usernames/alice' },
   { name: 'release unreserved name', as: ALICE, op: 'delete', path: 'usernames/nobody' },
-
-  // Lists. Live lists are written by the API; browsers write the /test twin only.
-  // SQLite keeps no test collections, so only the creates can be compared.
-  { name: 'sandbox list', as: ALICE, op: 'create', path: 'testLists/new', data: { title: 'new list', userId: ALICE, username: 'alice', timestamp: SERVER_TIME, itemCount: 0, isPublic: true, isCollaborative: false, lastUpdated: SERVER_TIME } },
-  { name: 'sandbox list with album preview', as: ALICE, op: 'create', path: 'testLists/new2', data: { title: 'new list', userId: ALICE, username: 'alice', timestamp: SERVER_TIME, itemCount: 1, isPublic: true, isCollaborative: false, lastUpdated: SERVER_TIME, lastItemImage: '', lastItemAlbumId: 'a1', lastItemLink: 'https://l', lastItemAddedByAvatar: '' } },
-
-  // Stickers. Live stickers are written by the API; browsers write the /test twin only.
-  // SQLite keeps no test collections, so the policy side has no twin sticker to
-  // edit or delete. Only the create can be compared; /test covers the rest.
-  { name: 'sandbox sticker', as: ALICE, op: 'create', path: 'testStickers/new', data: { userId: ALICE, albumId: 'alb', text: 'wow', position: { x: 0.5, y: 0.5 }, sticker: '/s.webp', timestamp: SERVER_TIME, albumName: 'Album' } },
 
   // Calendar events
   { name: 'event', as: ALICE, op: 'create', path: 'events/new', data: { title: 'Club night', date: '2026-10-03', category: 'club', time: '22:00', endTime: '04:00', timeZone: 'Europe/Paris', description: 'dance', location: 'basement', cost: '£5', urls: ['https://a.example', 'http://b.example'], imageId: '0f8fad5b-d9cb-469f-a165-70867728950e', userId: ALICE, username: 'alice', createdAt: SERVER_TIME } },
@@ -288,6 +270,13 @@ const BASES = [
 
 /** Writes no one may make. Judged as-is, not mutated. */
 const FORBIDDEN = [
+  { name: 'retired sandbox post with poll', as: ALICE, op: 'create', path: 'testMessages/newpoll', data: newPost({ pollQuestion: 'q?', pollOptions: ['x', 'y'], pollMultiple: true, pollVotes: {} }) },
+  { name: 'retired sandbox post with image', as: ALICE, op: 'create', path: 'testMessages/newimg', data: newPost({ text: '', imageId: 'i'.repeat(36) }) },
+  { name: 'retired sandbox bot post', as: ADMIN, op: 'create', path: 'testMessages/bot', data: newPost({ userId: ADMIN, username: 'Film Club Bot', isBot: true }) },
+  { name: 'retired sandbox post', as: ALICE, op: 'create', path: 'testMessages/new', data: newPost() },
+  { name: 'retired sandbox list', as: ALICE, op: 'create', path: 'testLists/new', data: { title: 'new list', userId: ALICE, username: 'alice', timestamp: SERVER_TIME, itemCount: 0, isPublic: true, isCollaborative: false, lastUpdated: SERVER_TIME } },
+  { name: 'retired sandbox list with album preview', as: ALICE, op: 'create', path: 'testLists/new2', data: { title: 'new list', userId: ALICE, username: 'alice', timestamp: SERVER_TIME, itemCount: 1, isPublic: true, isCollaborative: false, lastUpdated: SERVER_TIME, lastItemImage: '', lastItemAlbumId: 'a1', lastItemLink: 'https://l', lastItemAddedByAvatar: '' } },
+  { name: 'retired sandbox sticker', as: ALICE, op: 'create', path: 'testStickers/new', data: { userId: ALICE, albumId: 'alb', text: 'wow', position: { x: 0.5, y: 0.5 }, sticker: '/s.webp', timestamp: SERVER_TIME, albumName: 'Album' } },
   { name: 'live post', as: ALICE, op: 'create', path: 'messages/new', data: newPost() },
   { name: 'live post edit', as: ALICE, op: 'update', path: 'messages/m1', data: { text: 'edited', editedAt: SERVER_TIME } },
   { name: 'live reaction add', as: ALICE, op: 'update', path: 'messages/m1', data: { reactedBy: arrayUnionOf(ALICE), reactionCount: incrementBy(1) } },

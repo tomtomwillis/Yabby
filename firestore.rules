@@ -43,12 +43,6 @@ service cloud.firestore {
       return getAfter(/databases/$(database)/documents/usernames/$(username.lower())).data.uid == userId;
     }
 
-    function isValidMessage(text) {
-      return text is string
-        && text.size() > 0
-        && text.size() <= 10000;
-    }
-
     // Reaction toggle on a parent doc's reactedBy array: the caller may only
     // add or remove their own uid, and reactionCount must move by the matching
     // ±1. Count uses increment semantics (not array size) so legacy docs whose
@@ -67,125 +61,6 @@ service cloud.firestore {
        going up by exactly one. Without that pairing any member could push a
        post to the top of the board with nothing under it to explain why.
        The count never goes below zero. */
-    function isValidReplyBump(before, after) {
-      let affected = after.diff(before).affectedKeys();
-      let oldCount = before.get('replyCount', 0);
-      let newCount = after.get('replyCount', 0);
-      return affected.hasOnly(['lastActivityAt', 'replyCount'])
-        && (!affected.hasAny(['lastActivityAt'])
-          || (after.lastActivityAt == request.time && newCount == oldCount + 1))
-        && (!affected.hasAny(['replyCount'])
-          || ((newCount == oldCount + 1 || newCount == oldCount - 1) && newCount >= 0));
-    }
-
-    // A post may carry lastActivityAt from its create only as the server
-    // time; a later one would sort it first on the board until someone replied.
-    function hasServerActivityTime(data) {
-      return !('lastActivityAt' in data) || data.lastActivityAt == request.time;
-    }
-
-    // A link a member can click: http(s) only, never javascript: or data:.
-    // matches() is a whole-string match.
-    function isWebLink(url) {
-      return url.matches('https?://.+');
-    }
-
-    // The list's preview link: empty when there is none, else a web link.
-    function validLastItemLink(data) {
-      return !('lastItemLink' in data)
-        || (validString(data.lastItemLink, 0, 1000)
-          && (data.lastItemLink == '' || isWebLink(data.lastItemLink)));
-    }
-
-    // reactedBy/reactionCount may be present at creation only as empty/zero
-    function hasNoPriorReactions(data) {
-      return (!('reactedBy' in data) || data.reactedBy == [])
-        && (!('reactionCount' in data) || data.reactionCount == 0);
-    }
-
-    // Poll options: 2-6 plain-text labels, 1-100 chars each. Rules have no
-    // loops, so each index is checked explicitly up to the size cap.
-    function isValidPollOptions(options) {
-      return options is list
-        && options.size() >= 2 && options.size() <= 6
-        && validString(options[0], 1, 100)
-        && validString(options[1], 1, 100)
-        && (options.size() < 3 || validString(options[2], 1, 100))
-        && (options.size() < 4 || validString(options[3], 1, 100))
-        && (options.size() < 5 || validString(options[4], 1, 100))
-        && (options.size() < 6 || validString(options[5], 1, 100));
-    }
-
-    // A poll may only be created with a valid question/options/mode and no
-    // votes yet (mirrors hasNoPriorReactions).
-    function isValidPollCreate(data) {
-      return (!('pollQuestion' in data) && !('pollOptions' in data) && !('pollMultiple' in data))
-        || (
-          validString(data.pollQuestion, 1, 300)
-          && data.pollMultiple is bool
-          && isValidPollOptions(data.pollOptions)
-          && (!('pollVotes' in data) || data.pollVotes == {})
-        );
-    }
-
-    // A voter may only replace their own option-index selection in pollVotes.
-    // `before`/`after` are the caller's own array (before/after the write);
-    // indices are unrolled the same way as isValidPollOptions since rules
-    // have no loop construct.
-    function isValidPollVote(before, after, optionCount, multiple) {
-      return after is list
-        && before != after
-        && after.size() == after.toSet().size()
-        && after.size() <= (multiple ? optionCount : 1)
-        && (after.size() < 1 || (after[0] is int && after[0] >= 0 && after[0] < optionCount))
-        && (after.size() < 2 || (after[1] is int && after[1] >= 0 && after[1] < optionCount))
-        && (after.size() < 3 || (after[2] is int && after[2] >= 0 && after[2] < optionCount))
-        && (after.size() < 4 || (after[3] is int && after[3] >= 0 && after[3] < optionCount))
-        && (after.size() < 5 || (after[4] is int && after[4] >= 0 && after[4] < optionCount))
-        && (after.size() < 6 || (after[5] is int && after[5] >= 0 && after[5] < optionCount));
-    }
-
-    // Denormalised username on a created doc must match the author's profile,
-    // so users can't post under someone else's name. Admins are exempt
-    // (Film Club Bot announcements post with a bot identity).
-    function usernameMatchesProfile(username) {
-      return username == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.username
-        || isAdmin();
-    }
-
-    // The bot flag is the only trustworthy marker that a post is an
-    // announcement rather than a person: username and avatar can both be
-    // matched by any member, this cannot be written without an admins doc.
-    function isValidBotFlag(data) {
-      return !('isBot' in data) || (data.isBot == true && isAdmin());
-    }
-
-    // The album a list's preview cover is built from.
-    function validLastItemAlbumId(data) {
-      return !('lastItemAlbumId' in data) || validString(data.lastItemAlbumId, 0, 80);
-    }
-
-    function isValidListItem(data) {
-      return data.keys().hasOnly([
-          'type', 'userText', 'order', 'timestamp',
-          'addedByUserId', 'addedByUsername', 'addedByAvatar',
-          'albumId', 'albumTitle', 'albumArtist', 'albumCover',
-          'title', 'imageUrl', 'linkUrl'
-        ])
-        && data.type in ['album', 'custom']
-        && data.userText is string && data.userText.size() <= 2000
-        && data.order is number
-        && (!('albumId' in data) || validString(data.albumId, 1, 100))
-        && (!('albumTitle' in data) || validString(data.albumTitle, 0, 300))
-        && (!('albumArtist' in data) || validString(data.albumArtist, 0, 300))
-        && (!('albumCover' in data) || validString(data.albumCover, 0, 1000))
-        && (!('title' in data) || validString(data.title, 0, 300))
-        && (!('imageUrl' in data) || validString(data.imageUrl, 0, 1000))
-        && (!('linkUrl' in data) || (validString(data.linkUrl, 0, 1000) && isWebLink(data.linkUrl)))
-        && (!('addedByUserId' in data) || validString(data.addedByUserId, 1, 128))
-        && (!('addedByUsername' in data) || validString(data.addedByUsername, 0, 50))
-        && (!('addedByAvatar' in data) || validString(data.addedByAvatar, 0, 200));
-    }
 
     // A ballot's entries are submission ids. Rules cannot loop over a list, so
     // join() bounds the total size. It also refuses maps and lists, but lets
@@ -207,22 +82,20 @@ service cloud.firestore {
         && film.submittedByUsername is string && film.submittedByUsername.size() <= 50;
     }
 
-    // Sandbox twins for the /test page.
-    //
-    // Each pair below shares one rule block so the test collections can never
-    // drift from the live ones. The blocks match on a wildcard collection name,
-    // so EVERY `allow` in them must start with its guard - without it the block
-    // would grant access on every collection in the database.
+    // Guards for the blocks that match on a wildcard collection name: EVERY
+    // `allow` in them must start with its guard - without it the block would
+    // grant access on every collection in the database. The events blocks
+    // still pair each live collection with its /test sandbox twin.
     function isBoardCollection(c) {
-      return c in ['messages', 'testMessages'];
+      return c == 'messages';
     }
 
     function isListCollection(c) {
-      return c in ['lists', 'testLists'];
+      return c == 'lists';
     }
 
     function isStickerCollection(c) {
-      return c in ['stickers', 'testStickers'];
+      return c == 'stickers';
     }
 
     function isEventCollection(c) {
@@ -489,61 +362,10 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Messages - main forum, plus its /test sandbox twin
-    // Live messages are written only by the backend (SQLite first, copied here),
-    // so a browser may write the sandbox twin and nothing else.
+    // Messages - main forum. Written only by the backend (SQLite first, copied
+    // here); browsers read.
     match /{board}/{messageId} {
       allow read: if isBoardCollection(board) && isSignedIn();
-
-      allow create: if board == 'testMessages' && isSignedIn()
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.text is string
-        && request.resource.data.text.size() <= 10000
-        && (request.resource.data.text.size() > 0 || 'imageId' in request.resource.data || 'pollQuestion' in request.resource.data)
-        && request.resource.data.keys().hasOnly(['text', 'userId', 'timestamp', 'lastActivityAt', 'username', 'avatar', 'imageId', 'posterUrl', 'reactedBy', 'reactionCount', 'pollQuestion', 'pollOptions', 'pollMultiple', 'pollVotes', 'isBot'])
-        && hasNoPriorReactions(request.resource.data)
-        && isValidBotFlag(request.resource.data)
-        && isValidPollCreate(request.resource.data)
-        && request.resource.data.timestamp == request.time
-        && hasServerActivityTime(request.resource.data)
-        && validString(request.resource.data.username, 1, 50)
-        && usernameMatchesProfile(request.resource.data.username)
-        && validString(request.resource.data.avatar, 0, 200)
-        && (!('imageId' in request.resource.data) || (request.resource.data.imageId is string && request.resource.data.imageId.size() == 36))
-        && (!('posterUrl' in request.resource.data) || validString(request.resource.data.posterUrl, 0, 500));
-
-      allow update: if board == 'testMessages' && isOwner(resource.data.userId)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
-        && isValidMessage(request.resource.data.text)
-        && request.resource.data.editedAt == request.time;
-
-      // Reaction toggle: own uid in/out of reactedBy, count kept in sync
-      allow update: if board == 'testMessages' && isSignedIn()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactedBy', 'reactionCount'])
-        && isValidReactionToggle(
-          resource.data.get('reactedBy', []).toSet(),
-          request.resource.data.reactedBy.toSet(),
-          resource.data.get('reactionCount', 0),
-          request.resource.data.reactionCount
-        );
-
-      // Poll vote toggle: caller may only replace their own entry in pollVotes.
-      allow update: if board == 'testMessages' && isSignedIn()
-        && 'pollOptions' in resource.data
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pollVotes'])
-        && request.resource.data.pollVotes.diff(resource.data.get('pollVotes', {})).affectedKeys().hasOnly([request.auth.uid])
-        && isValidPollVote(
-          resource.data.get('pollVotes', {}).get(request.auth.uid, []),
-          request.resource.data.pollVotes.get(request.auth.uid, []),
-          resource.data.pollOptions.size(),
-          resource.data.pollMultiple
-        );
-
-      // Reply-count bump on reply create/delete: ±1 only, and no bump without one
-      allow update: if board == 'testMessages' && isSignedIn()
-        && isValidReplyBump(resource.data, request.resource.data);
-
-      allow delete: if board == 'testMessages' && (isOwner(resource.data.userId) || isAdmin());
 
       // Retired: reactions live on the parent doc's reactedBy array.
       // Legacy subcollection kept readable during transition.
@@ -554,36 +376,6 @@ service cloud.firestore {
 
       match /replies/{replyId} {
         allow read: if isBoardCollection(board) && isSignedIn();
-
-        allow create: if board == 'testMessages' && isSignedIn()
-          && request.resource.data.userId == request.auth.uid
-          && request.resource.data.text is string
-          && request.resource.data.text.size() <= 10000
-          && (request.resource.data.text.size() > 0 || 'imageId' in request.resource.data)
-          && request.resource.data.keys().hasOnly(['text', 'userId', 'timestamp', 'username', 'avatar', 'imageId', 'reactedBy', 'reactionCount'])
-          && hasNoPriorReactions(request.resource.data)
-          && request.resource.data.timestamp == request.time
-          && validString(request.resource.data.username, 1, 50)
-          && usernameMatchesProfile(request.resource.data.username)
-          && validString(request.resource.data.avatar, 0, 200)
-          && (!('imageId' in request.resource.data) || (request.resource.data.imageId is string && request.resource.data.imageId.size() == 36));
-
-        allow update: if board == 'testMessages' && isOwner(resource.data.userId)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
-          && isValidMessage(request.resource.data.text)
-          && request.resource.data.editedAt == request.time;
-
-        // Reaction toggle: own uid in/out of reactedBy, count kept in sync
-        allow update: if board == 'testMessages' && isSignedIn()
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactedBy', 'reactionCount'])
-          && isValidReactionToggle(
-            resource.data.get('reactedBy', []).toSet(),
-            request.resource.data.reactedBy.toSet(),
-            resource.data.get('reactionCount', 0),
-            request.resource.data.reactionCount
-          );
-
-        allow delete: if board == 'testMessages' && (isOwner(resource.data.userId) || isAdmin());
 
         // Retired: reactions live on the parent reply's reactedBy array.
         match /reactions/{reactionId} {
@@ -626,11 +418,10 @@ service cloud.firestore {
       }
     }
 
-    // Lists - user-created music lists, plus the /test sandbox twin.
-    // Private lists are readable only by their owner. Queries must constrain
-    // to isPublic == true or userId == auth.uid (rules are not filters).
-    // Live lists are written only by the backend (SQLite first, copied here),
-    // so a browser may write the sandbox twin and nothing else.
+    // Lists - user-created music lists. Written only by the backend (SQLite
+    // first, copied here). Private lists are readable only by their owner.
+    // Queries must constrain to isPublic == true or userId == auth.uid (rules
+    // are not filters).
     match /{listCollection}/{listId} {
       allow get: if isListCollection(listCollection) && isSignedIn()
         && (resource.data.get('isPublic', true) != false || resource.data.userId == request.auth.uid);
@@ -638,56 +429,11 @@ service cloud.firestore {
       allow list: if isListCollection(listCollection) && isSignedIn()
         && (resource.data.isPublic == true || resource.data.userId == request.auth.uid);
 
-      allow create: if listCollection == 'testLists' && isSignedIn()
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.keys().hasOnly(['title', 'userId', 'username', 'timestamp', 'itemCount', 'isPublic', 'isCollaborative', 'lastUpdated', 'lastItemImage', 'lastItemAlbumId', 'lastItemLink', 'lastItemAddedByAvatar'])
-        && validString(request.resource.data.title, 1, 200)
-        && validLastItemAlbumId(request.resource.data)
-        && validLastItemLink(request.resource.data)
-        && usernameMatchesProfile(request.resource.data.username)
-        && request.resource.data.timestamp == request.time
-        && request.resource.data.lastUpdated == request.time;
-
-      allow update: if listCollection == 'testLists' && isOwner(resource.data.userId)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'itemCount', 'isPublic', 'isCollaborative', 'lastUpdated', 'lastItemImage', 'lastItemAlbumId', 'lastItemLink', 'lastItemAddedByAvatar'])
-        && validString(request.resource.data.title, 1, 200)
-        && validLastItemAlbumId(request.resource.data)
-        && validLastItemLink(request.resource.data)
-        && request.resource.data.lastUpdated == request.time;
-
-      // A private list is its owner's alone, collaborative or not, as for reading.
-      allow update: if listCollection == 'testLists' && isSignedIn()
-        && resource.data.isCollaborative == true
-        && resource.data.get('isPublic', true) != false
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'itemCount', 'lastUpdated', 'lastItemImage', 'lastItemAlbumId', 'lastItemLink', 'lastItemAddedByAvatar'])
-        && validString(request.resource.data.title, 1, 200)
-        && validLastItemAlbumId(request.resource.data)
-        && validLastItemLink(request.resource.data)
-        && request.resource.data.lastUpdated == request.time;
-
-      allow delete: if listCollection == 'testLists' && isOwner(resource.data.userId);
-
       match /items/{itemId} {
         // Items inherit the parent list's visibility (one billed read per request)
         allow read: if isListCollection(listCollection) && isSignedIn()
           && (get(/databases/$(database)/documents/$(listCollection)/$(listId)).data.get('isPublic', true) != false
             || get(/databases/$(database)/documents/$(listCollection)/$(listId)).data.userId == request.auth.uid);
-
-        allow create, update: if listCollection == 'testLists' && isSignedIn()
-          && get(/databases/$(database)/documents/$(listCollection)/$(listId)).data.userId == request.auth.uid
-          && isValidListItem(request.resource.data);
-
-        allow delete: if listCollection == 'testLists' && isSignedIn()
-          && get(/databases/$(database)/documents/$(listCollection)/$(listId)).data.userId == request.auth.uid;
-
-        allow create, update: if listCollection == 'testLists' && isSignedIn()
-          && get(/databases/$(database)/documents/$(listCollection)/$(listId)).data.isCollaborative == true
-          && get(/databases/$(database)/documents/$(listCollection)/$(listId)).data.get('isPublic', true) != false
-          && isValidListItem(request.resource.data);
-
-        allow delete: if listCollection == 'testLists' && isSignedIn()
-          && get(/databases/$(database)/documents/$(listCollection)/$(listId)).data.isCollaborative == true
-          && get(/databases/$(database)/documents/$(listCollection)/$(listId)).data.get('isPublic', true) != false;
       }
     }
 
@@ -714,32 +460,10 @@ service cloud.firestore {
       }
     }
 
-    // Stickers, plus the /test sandbox twin. Live stickers are written only by
-    // the backend (it reads and writes them in SQLite and copies each change
-    // here), so a browser may write the sandbox twin and nothing else.
+    // Stickers. Written only by the backend (SQLite first, copied here);
+    // browsers read.
     match /{stickerCollection}/{stickerId} {
       allow read: if isStickerCollection(stickerCollection) && isSignedIn();
-
-      allow create: if stickerCollection == 'testStickers' && isSignedIn()
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.keys().hasOnly(['userId', 'albumId', 'text', 'position', 'sticker', 'timestamp', 'favoriteTrackId', 'favoriteTrackTitle', 'albumName', 'albumArtist'])
-        && isValidMessage(request.resource.data.text)
-        && validString(request.resource.data.albumId, 1, 100)
-        && validString(request.resource.data.sticker, 1, 200)
-        && request.resource.data.position is map
-        && request.resource.data.position.x is number
-        && request.resource.data.position.y is number
-        && (!('favoriteTrackId' in request.resource.data) || validString(request.resource.data.favoriteTrackId, 0, 100))
-        && (!('favoriteTrackTitle' in request.resource.data) || validString(request.resource.data.favoriteTrackTitle, 0, 300))
-        && (!('albumName' in request.resource.data) || validString(request.resource.data.albumName, 0, 300))
-        && (!('albumArtist' in request.resource.data) || validString(request.resource.data.albumArtist, 0, 300))
-        && request.resource.data.timestamp == request.time;
-
-      allow update: if stickerCollection == 'testStickers' && isOwner(resource.data.userId)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
-        && isValidMessage(request.resource.data.text);
-
-      allow delete: if stickerCollection == 'testStickers' && (isOwner(resource.data.userId) || isAdmin());
     }
 
     // Calendar events, plus the /test sandbox twin. Any member may add one; only
