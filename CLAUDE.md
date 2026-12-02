@@ -135,4 +135,4 @@ For multi-step tasks, state a brief plan:
 Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
 ## Test Page (`/test`)
 
-After changing anything that reads or writes Firestore — including `firestore.rules` — run the affected `/test` suite and report whether it passed. Adding a feature with new collections means adding a suite, including the rejection cases. See the `test-page` skill for how the page is structured, how sandboxing works, and what it does not cover.
+After changing anything that reads or writes Firestore — including `firestore.rules` — run the affected `/test` suite and report whether it passed. Areas that have moved to the API have no suite: their backend route tests (`backend_server/data/*Routes.test.js`) cover both the allowed and the refused requests. A new feature is built on the API and SQLite with such tests, never on new Firestore collections. See the `test-page` skill for how the page is structured, how sandboxing works, and what it does not cover.

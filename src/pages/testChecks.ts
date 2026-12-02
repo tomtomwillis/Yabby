@@ -117,7 +117,7 @@ export const quickChecks: QuickCheck[] = [
     name: 'Sandbox rules',
     run: async () => {
       try {
-        await getDocs(query(collection(db, 'testMessages'), limit(1)));
+        await getDocs(query(collection(db, 'testEvents'), limit(1)));
       } catch (err) {
         if ((err as { code?: string }).code === 'permission-denied') {
           throw new Error('Not deployed. Run: firebase deploy --only firestore:rules,firestore:indexes', { cause: err });
