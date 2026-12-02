@@ -153,22 +153,6 @@ service cloud.firestore {
         || isAdmin();
     }
 
-    // A YAS27 pitch. start and room are preferences ('any' = don't mind,
-    // 'both' = the two rooms together): an admin places accepted pitches on
-    // the timetable, so nothing here reserves a slot. hosts are member uids;
-    // rules cannot loop to check each one.
-    function isValidPitch(p) {
-      return p is map
-        && p.keys().hasAll(['title', 'start', 'room', 'minutes', 'hosts'])
-        && p.keys().hasOnly(['title', 'start', 'room', 'minutes', 'hosts', 'docUrl'])
-        && validString(p.title, 1, 120)
-        && p.start is string && p.start.matches('^(any|1[1-5]:(00|15|30|45))$')
-        && p.room in ['main', 'function', 'both', 'any']
-        && p.minutes is int && p.minutes >= 15 && p.minutes <= 120 && p.minutes % 15 == 0
-        && p.hosts is list && p.hosts.size() <= 10
-        && (!('docUrl' in p) || (validString(p.docUrl, 1, 500) && p.docUrl.matches('^https://.+')));
-    }
-
     // The bot flag is the only trustworthy marker that a post is an
     // announcement rather than a person: username and avatar can both be
     // matched by any member, this cannot be written without an admins doc.
@@ -506,10 +490,12 @@ service cloud.firestore {
     }
 
     // Messages - main forum, plus its /test sandbox twin
+    // Live messages are written only by the backend (SQLite first, copied here),
+    // so a browser may write the sandbox twin and nothing else.
     match /{board}/{messageId} {
       allow read: if isBoardCollection(board) && isSignedIn();
 
-      allow create: if isBoardCollection(board) && isSignedIn()
+      allow create: if board == 'testMessages' && isSignedIn()
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.text is string
         && request.resource.data.text.size() <= 10000
@@ -526,13 +512,13 @@ service cloud.firestore {
         && (!('imageId' in request.resource.data) || (request.resource.data.imageId is string && request.resource.data.imageId.size() == 36))
         && (!('posterUrl' in request.resource.data) || validString(request.resource.data.posterUrl, 0, 500));
 
-      allow update: if isBoardCollection(board) && isOwner(resource.data.userId)
+      allow update: if board == 'testMessages' && isOwner(resource.data.userId)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
         && isValidMessage(request.resource.data.text)
         && request.resource.data.editedAt == request.time;
 
       // Reaction toggle: own uid in/out of reactedBy, count kept in sync
-      allow update: if isBoardCollection(board) && isSignedIn()
+      allow update: if board == 'testMessages' && isSignedIn()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactedBy', 'reactionCount'])
         && isValidReactionToggle(
           resource.data.get('reactedBy', []).toSet(),
@@ -542,7 +528,7 @@ service cloud.firestore {
         );
 
       // Poll vote toggle: caller may only replace their own entry in pollVotes.
-      allow update: if isBoardCollection(board) && isSignedIn()
+      allow update: if board == 'testMessages' && isSignedIn()
         && 'pollOptions' in resource.data
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pollVotes'])
         && request.resource.data.pollVotes.diff(resource.data.get('pollVotes', {})).affectedKeys().hasOnly([request.auth.uid])
@@ -554,10 +540,10 @@ service cloud.firestore {
         );
 
       // Reply-count bump on reply create/delete: ±1 only, and no bump without one
-      allow update: if isBoardCollection(board) && isSignedIn()
+      allow update: if board == 'testMessages' && isSignedIn()
         && isValidReplyBump(resource.data, request.resource.data);
 
-      allow delete: if isBoardCollection(board) && (isOwner(resource.data.userId) || isAdmin());
+      allow delete: if board == 'testMessages' && (isOwner(resource.data.userId) || isAdmin());
 
       // Retired: reactions live on the parent doc's reactedBy array.
       // Legacy subcollection kept readable during transition.
@@ -569,7 +555,7 @@ service cloud.firestore {
       match /replies/{replyId} {
         allow read: if isBoardCollection(board) && isSignedIn();
 
-        allow create: if isBoardCollection(board) && isSignedIn()
+        allow create: if board == 'testMessages' && isSignedIn()
           && request.resource.data.userId == request.auth.uid
           && request.resource.data.text is string
           && request.resource.data.text.size() <= 10000
@@ -582,13 +568,13 @@ service cloud.firestore {
           && validString(request.resource.data.avatar, 0, 200)
           && (!('imageId' in request.resource.data) || (request.resource.data.imageId is string && request.resource.data.imageId.size() == 36));
 
-        allow update: if isBoardCollection(board) && isOwner(resource.data.userId)
+        allow update: if board == 'testMessages' && isOwner(resource.data.userId)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
           && isValidMessage(request.resource.data.text)
           && request.resource.data.editedAt == request.time;
 
         // Reaction toggle: own uid in/out of reactedBy, count kept in sync
-        allow update: if isBoardCollection(board) && isSignedIn()
+        allow update: if board == 'testMessages' && isSignedIn()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactedBy', 'reactionCount'])
           && isValidReactionToggle(
             resource.data.get('reactedBy', []).toSet(),
@@ -597,7 +583,7 @@ service cloud.firestore {
             request.resource.data.reactionCount
           );
 
-        allow delete: if isBoardCollection(board) && (isOwner(resource.data.userId) || isAdmin());
+        allow delete: if board == 'testMessages' && (isOwner(resource.data.userId) || isAdmin());
 
         // Retired: reactions live on the parent reply's reactedBy array.
         match /reactions/{reactionId} {
@@ -607,64 +593,10 @@ service cloud.firestore {
       }
     }
 
-    // Film Club Messages - dedicated film discussion chat
-    // Mirrors messages rules but allows posterUrl for film announcements, and
-    // showOnMain - set at post time when the author ticks the box that also
-    // lists the post on the main board. Read-only after the create: the main
-    // board queries on it, so it is not something a later update may flip.
+    // Film Club Messages - dedicated film discussion chat.
     match /filmClubMessages/{messageId} {
+      // Written only by the backend (SQLite first, copied here); browsers read.
       allow read: if isSignedIn();
-
-      allow create: if isSignedIn()
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.text is string
-        && request.resource.data.text.size() <= 10000
-        && (request.resource.data.text.size() > 0 || 'imageId' in request.resource.data || 'pollQuestion' in request.resource.data)
-        && request.resource.data.keys().hasOnly(['text', 'userId', 'timestamp', 'lastActivityAt', 'username', 'avatar', 'imageId', 'posterUrl', 'showOnMain', 'reactedBy', 'reactionCount', 'pollQuestion', 'pollOptions', 'pollMultiple', 'pollVotes', 'isBot'])
-        && hasNoPriorReactions(request.resource.data)
-        && isValidBotFlag(request.resource.data)
-        && isValidPollCreate(request.resource.data)
-        && request.resource.data.timestamp == request.time
-        && hasServerActivityTime(request.resource.data)
-        && validString(request.resource.data.username, 1, 50)
-        && usernameMatchesProfile(request.resource.data.username)
-        && validString(request.resource.data.avatar, 0, 200)
-        && (!('imageId' in request.resource.data) || (request.resource.data.imageId is string && request.resource.data.imageId.size() == 36))
-        && (!('showOnMain' in request.resource.data) || request.resource.data.showOnMain is bool)
-        && (!('posterUrl' in request.resource.data) || validString(request.resource.data.posterUrl, 0, 500));
-
-      allow update: if isOwner(resource.data.userId)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
-        && isValidMessage(request.resource.data.text)
-        && request.resource.data.editedAt == request.time;
-
-      // Reaction toggle: own uid in/out of reactedBy, count kept in sync
-      allow update: if isSignedIn()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactedBy', 'reactionCount'])
-        && isValidReactionToggle(
-          resource.data.get('reactedBy', []).toSet(),
-          request.resource.data.reactedBy.toSet(),
-          resource.data.get('reactionCount', 0),
-          request.resource.data.reactionCount
-        );
-
-      // Poll vote toggle: caller may only replace their own entry in pollVotes.
-      allow update: if isSignedIn()
-        && 'pollOptions' in resource.data
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pollVotes'])
-        && request.resource.data.pollVotes.diff(resource.data.get('pollVotes', {})).affectedKeys().hasOnly([request.auth.uid])
-        && isValidPollVote(
-          resource.data.get('pollVotes', {}).get(request.auth.uid, []),
-          request.resource.data.pollVotes.get(request.auth.uid, []),
-          resource.data.pollOptions.size(),
-          resource.data.pollMultiple
-        );
-
-      // Reply-count bump on reply create/delete: ±1 only, and no bump without one
-      allow update: if isSignedIn()
-        && isValidReplyBump(resource.data, request.resource.data);
-
-      allow delete: if isOwner(resource.data.userId) || isAdmin();
 
       // Retired: reactions live on the parent doc's reactedBy array.
       // Legacy subcollection kept readable during transition.
@@ -676,36 +608,6 @@ service cloud.firestore {
       match /replies/{replyId} {
         allow read: if isSignedIn();
 
-        allow create: if isSignedIn()
-          && request.resource.data.userId == request.auth.uid
-          && request.resource.data.text is string
-          && request.resource.data.text.size() <= 10000
-          && (request.resource.data.text.size() > 0 || 'imageId' in request.resource.data)
-          && request.resource.data.keys().hasOnly(['text', 'userId', 'timestamp', 'username', 'avatar', 'imageId', 'reactedBy', 'reactionCount'])
-          && hasNoPriorReactions(request.resource.data)
-          && request.resource.data.timestamp == request.time
-          && validString(request.resource.data.username, 1, 50)
-          && usernameMatchesProfile(request.resource.data.username)
-          && validString(request.resource.data.avatar, 0, 200)
-          && (!('imageId' in request.resource.data) || (request.resource.data.imageId is string && request.resource.data.imageId.size() == 36));
-
-        allow update: if isOwner(resource.data.userId)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
-          && isValidMessage(request.resource.data.text)
-          && request.resource.data.editedAt == request.time;
-
-        // Reaction toggle: own uid in/out of reactedBy, count kept in sync
-        allow update: if isSignedIn()
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactedBy', 'reactionCount'])
-          && isValidReactionToggle(
-            resource.data.get('reactedBy', []).toSet(),
-            request.resource.data.reactedBy.toSet(),
-            resource.data.get('reactionCount', 0),
-            request.resource.data.reactionCount
-          );
-
-        allow delete: if isOwner(resource.data.userId) || isAdmin();
-
         // Retired: reactions live on the parent reply's reactedBy array.
         match /reactions/{reactionId} {
           allow read: if isSignedIn();
@@ -714,203 +616,13 @@ service cloud.firestore {
       }
     }
 
-    // YAS27 Messages - the symposium's board. Mirrors filmClubMessages, plus
-    // pitch: set at post time by the pitch form, which posts the proposal as a
-    // thread. The text edit below cannot touch it, so a pitch is fixed once sent.
-    match /yas27Messages/{messageId} {
-      allow read: if isSignedIn();
-
-      allow create: if isSignedIn()
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.text is string
-        && request.resource.data.text.size() <= 10000
-        && (request.resource.data.text.size() > 0 || 'imageId' in request.resource.data || 'pollQuestion' in request.resource.data)
-        && request.resource.data.keys().hasOnly(['text', 'userId', 'timestamp', 'lastActivityAt', 'username', 'avatar', 'imageId', 'posterUrl', 'showOnMain', 'pitch', 'reactedBy', 'reactionCount', 'pollQuestion', 'pollOptions', 'pollMultiple', 'pollVotes', 'isBot'])
-        && hasNoPriorReactions(request.resource.data)
-        && isValidBotFlag(request.resource.data)
-        && isValidPollCreate(request.resource.data)
-        && request.resource.data.timestamp == request.time
-        && hasServerActivityTime(request.resource.data)
-        && validString(request.resource.data.username, 1, 50)
-        && usernameMatchesProfile(request.resource.data.username)
-        && validString(request.resource.data.avatar, 0, 200)
-        && (!('imageId' in request.resource.data) || (request.resource.data.imageId is string && request.resource.data.imageId.size() == 36))
-        && (!('showOnMain' in request.resource.data) || request.resource.data.showOnMain is bool)
-        && (!('posterUrl' in request.resource.data) || validString(request.resource.data.posterUrl, 0, 500))
-        && (!('pitch' in request.resource.data) || isValidPitch(request.resource.data.pitch));
-
-      allow update: if isOwner(resource.data.userId)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
-        && isValidMessage(request.resource.data.text)
-        && request.resource.data.editedAt == request.time;
-
-      // Reaction toggle: own uid in/out of reactedBy, count kept in sync
-      allow update: if isSignedIn()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactedBy', 'reactionCount'])
-        && isValidReactionToggle(
-          resource.data.get('reactedBy', []).toSet(),
-          request.resource.data.reactedBy.toSet(),
-          resource.data.get('reactionCount', 0),
-          request.resource.data.reactionCount
-        );
-
-      // Poll vote toggle: caller may only replace their own entry in pollVotes.
-      allow update: if isSignedIn()
-        && 'pollOptions' in resource.data
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pollVotes'])
-        && request.resource.data.pollVotes.diff(resource.data.get('pollVotes', {})).affectedKeys().hasOnly([request.auth.uid])
-        && isValidPollVote(
-          resource.data.get('pollVotes', {}).get(request.auth.uid, []),
-          request.resource.data.pollVotes.get(request.auth.uid, []),
-          resource.data.pollOptions.size(),
-          resource.data.pollMultiple
-        );
-
-      // Reply-count bump on reply create/delete: ±1 only, and no bump without one
-      allow update: if isSignedIn()
-        && isValidReplyBump(resource.data, request.resource.data);
-
-      allow delete: if isOwner(resource.data.userId) || isAdmin();
-
-      // Retired: reactions live on the parent doc's reactedBy array.
-      // Legacy subcollection kept readable during transition.
-      match /reactions/{reactionId} {
-        allow read: if isSignedIn();
-        allow create, update, delete: if false;
-      }
-
-      match /replies/{replyId} {
-        allow read: if isSignedIn();
-
-        allow create: if isSignedIn()
-          && request.resource.data.userId == request.auth.uid
-          && request.resource.data.text is string
-          && request.resource.data.text.size() <= 10000
-          && (request.resource.data.text.size() > 0 || 'imageId' in request.resource.data)
-          && request.resource.data.keys().hasOnly(['text', 'userId', 'timestamp', 'username', 'avatar', 'imageId', 'reactedBy', 'reactionCount'])
-          && hasNoPriorReactions(request.resource.data)
-          && request.resource.data.timestamp == request.time
-          && validString(request.resource.data.username, 1, 50)
-          && usernameMatchesProfile(request.resource.data.username)
-          && validString(request.resource.data.avatar, 0, 200)
-          && (!('imageId' in request.resource.data) || (request.resource.data.imageId is string && request.resource.data.imageId.size() == 36));
-
-        allow update: if isOwner(resource.data.userId)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
-          && isValidMessage(request.resource.data.text)
-          && request.resource.data.editedAt == request.time;
-
-        // Reaction toggle: own uid in/out of reactedBy, count kept in sync
-        allow update: if isSignedIn()
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactedBy', 'reactionCount'])
-          && isValidReactionToggle(
-            resource.data.get('reactedBy', []).toSet(),
-            request.resource.data.reactedBy.toSet(),
-            resource.data.get('reactionCount', 0),
-            request.resource.data.reactionCount
-          );
-
-        allow delete: if isOwner(resource.data.userId) || isAdmin();
-
-        // Retired: reactions live on the parent reply's reactedBy array.
-        match /reactions/{reactionId} {
-          allow read: if isSignedIn();
-          allow create, update, delete: if false;
-        }
-      }
-    }
-
-    // YAS27 timetable - one document (yas27/timetable) holding every event an
-    // admin has placed, so the page reads the whole day in one get. Pitches
-    // never write here: placing one on the day is an admin decision.
-    match /yas27/{docId} {
-      allow read: if isSignedIn();
-      allow create, update: if isAdmin() && docId == 'timetable'
-        && request.resource.data.keys().hasOnly(['events', 'updatedAt'])
-        && request.resource.data.events is list
-        && request.resource.data.events.size() <= 60
-        && request.resource.data.updatedAt == request.time;
-      allow delete: if isAdmin();
-    }
-
-    // Issues - bug/problem reports. Mirrors messages rules minus polls and
-    // posterUrl; adds a status field toggled by admins only.
+    // Issues - bug/problem reports.
     match /issues/{issueId} {
+      // Written only by the backend (SQLite first, copied here); browsers read.
       allow read: if isSignedIn();
-
-      allow create: if isSignedIn()
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.text is string
-        && request.resource.data.text.size() <= 10000
-        && (request.resource.data.text.size() > 0 || 'imageId' in request.resource.data)
-        && request.resource.data.keys().hasOnly(['text', 'userId', 'timestamp', 'lastActivityAt', 'username', 'avatar', 'imageId', 'reactedBy', 'reactionCount', 'status'])
-        && request.resource.data.status == 'inprogress'
-        && hasNoPriorReactions(request.resource.data)
-        && request.resource.data.timestamp == request.time
-        && hasServerActivityTime(request.resource.data)
-        && validString(request.resource.data.username, 1, 50)
-        && usernameMatchesProfile(request.resource.data.username)
-        && validString(request.resource.data.avatar, 0, 200)
-        && (!('imageId' in request.resource.data) || (request.resource.data.imageId is string && request.resource.data.imageId.size() == 36));
-
-      allow update: if isOwner(resource.data.userId)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
-        && isValidMessage(request.resource.data.text)
-        && request.resource.data.editedAt == request.time;
-
-      // Reaction toggle: own uid in/out of reactedBy, count kept in sync
-      allow update: if isSignedIn()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactedBy', 'reactionCount'])
-        && isValidReactionToggle(
-          resource.data.get('reactedBy', []).toSet(),
-          request.resource.data.reactedBy.toSet(),
-          resource.data.get('reactionCount', 0),
-          request.resource.data.reactionCount
-        );
-
-      // Reply-count bump on reply create/delete: ±1 only, and no bump without one
-      allow update: if isSignedIn()
-        && isValidReplyBump(resource.data, request.resource.data);
-
-      // Status toggle: admin or the poster
-      allow update: if (isAdmin() || isOwner(resource.data.userId))
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
-        && request.resource.data.status in ['inprogress', 'complete'];
-
-      allow delete: if isOwner(resource.data.userId) || isAdmin();
 
       match /replies/{replyId} {
         allow read: if isSignedIn();
-
-        allow create: if isSignedIn()
-          && request.resource.data.userId == request.auth.uid
-          && request.resource.data.text is string
-          && request.resource.data.text.size() <= 10000
-          && (request.resource.data.text.size() > 0 || 'imageId' in request.resource.data)
-          && request.resource.data.keys().hasOnly(['text', 'userId', 'timestamp', 'username', 'avatar', 'imageId', 'reactedBy', 'reactionCount'])
-          && hasNoPriorReactions(request.resource.data)
-          && request.resource.data.timestamp == request.time
-          && validString(request.resource.data.username, 1, 50)
-          && usernameMatchesProfile(request.resource.data.username)
-          && validString(request.resource.data.avatar, 0, 200)
-          && (!('imageId' in request.resource.data) || (request.resource.data.imageId is string && request.resource.data.imageId.size() == 36));
-
-        allow update: if isOwner(resource.data.userId)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
-          && isValidMessage(request.resource.data.text)
-          && request.resource.data.editedAt == request.time;
-
-        // Reaction toggle: own uid in/out of reactedBy, count kept in sync
-        allow update: if isSignedIn()
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactedBy', 'reactionCount'])
-          && isValidReactionToggle(
-            resource.data.get('reactedBy', []).toSet(),
-            request.resource.data.reactedBy.toSet(),
-            resource.data.get('reactionCount', 0),
-            request.resource.data.reactionCount
-          );
-
-        allow delete: if isOwner(resource.data.userId) || isAdmin();
       }
     }
 
@@ -979,47 +691,10 @@ service cloud.firestore {
       }
     }
 
-    // News - a board like the others, with one difference: writing a post is
-    // admin-only, while reacting and replying to one is open to every member.
-    // Everything below that split mirrors the filmClubMessages rules.
+    // News - admin announcements, open to replies and reactions.
     match /news/{newsId} {
+      // Written only by the backend (SQLite first, copied here); browsers read.
       allow read: if isSignedIn();
-
-      // showOnMain is set at post time when the author ticks the box that also
-      // lists the post on the main board. Read-only after the create: the main
-      // board queries on it, so it is not something a later update may flip.
-      allow create: if isAdmin()
-        && request.resource.data.userId == request.auth.uid
-        && isValidMessage(request.resource.data.text)
-        && request.resource.data.keys().hasOnly(['text', 'userId', 'timestamp', 'lastActivityAt', 'username', 'avatar', 'imageId', 'showOnMain', 'reactedBy', 'reactionCount'])
-        && hasNoPriorReactions(request.resource.data)
-        && request.resource.data.timestamp == request.time
-        && hasServerActivityTime(request.resource.data)
-        && validString(request.resource.data.username, 1, 50)
-        && (!('showOnMain' in request.resource.data) || request.resource.data.showOnMain is bool)
-        && (!('imageId' in request.resource.data) || (request.resource.data.imageId is string && request.resource.data.imageId.size() == 36))
-        && validString(request.resource.data.avatar, 0, 200);
-
-      allow update: if isAdmin() && isOwner(resource.data.userId)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
-        && isValidMessage(request.resource.data.text)
-        && request.resource.data.editedAt == request.time;
-
-      // Reaction toggle: own uid in/out of reactedBy, count kept in sync
-      allow update: if isSignedIn()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactedBy', 'reactionCount'])
-        && isValidReactionToggle(
-          resource.data.get('reactedBy', []).toSet(),
-          request.resource.data.reactedBy.toSet(),
-          resource.data.get('reactionCount', 0),
-          request.resource.data.reactionCount
-        );
-
-      // Reply-count bump on reply create/delete: ±1 only, and no bump without one
-      allow update: if isSignedIn()
-        && isValidReplyBump(resource.data, request.resource.data);
-
-      allow delete: if isAdmin();
 
       // Retired: reactions live on the parent doc's reactedBy array.
       // Legacy subcollection kept readable during transition.
@@ -1030,36 +705,6 @@ service cloud.firestore {
 
       match /replies/{replyId} {
         allow read: if isSignedIn();
-
-        allow create: if isSignedIn()
-          && request.resource.data.userId == request.auth.uid
-          && request.resource.data.text is string
-          && request.resource.data.text.size() <= 10000
-          && (request.resource.data.text.size() > 0 || 'imageId' in request.resource.data)
-          && request.resource.data.keys().hasOnly(['text', 'userId', 'timestamp', 'username', 'avatar', 'imageId', 'reactedBy', 'reactionCount'])
-          && hasNoPriorReactions(request.resource.data)
-          && request.resource.data.timestamp == request.time
-          && validString(request.resource.data.username, 1, 50)
-          && usernameMatchesProfile(request.resource.data.username)
-          && validString(request.resource.data.avatar, 0, 200)
-          && (!('imageId' in request.resource.data) || (request.resource.data.imageId is string && request.resource.data.imageId.size() == 36));
-
-        allow update: if isOwner(resource.data.userId)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
-          && isValidMessage(request.resource.data.text)
-          && request.resource.data.editedAt == request.time;
-
-        // Reaction toggle: own uid in/out of reactedBy, count kept in sync
-        allow update: if isSignedIn()
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactedBy', 'reactionCount'])
-          && isValidReactionToggle(
-            resource.data.get('reactedBy', []).toSet(),
-            request.resource.data.reactedBy.toSet(),
-            resource.data.get('reactionCount', 0),
-            request.resource.data.reactionCount
-          );
-
-        allow delete: if isOwner(resource.data.userId) || isAdmin();
 
         // Retired: reactions live on the parent reply's reactedBy array.
         match /reactions/{reactionId} {

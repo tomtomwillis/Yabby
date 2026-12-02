@@ -2,9 +2,9 @@
  * Board reads and writes, for the boards in the boards area: messages,
  * filmClubMessages, yas27Messages, news and issues, and for the /test sandbox board
  * (testMessages), which is not in the area and always uses Firestore. Reads go to the API when the flag says
- * boards read from SQLite, and to Firestore otherwise or on fallback. Writes go
- * to the API on SQLite and the old shadowed Firestore path otherwise; the
- * Firestore branches go at lockdown.
+ * boards read from SQLite, and to Firestore otherwise or on fallback. Writes to
+ * the four boards go to the API only: the rules refuse a browser's write to
+ * them. The sandbox board writes Firestore, through the shadowed wrappers.
  *
  * The API routes are backend_server/routes/areas/boards.js. Each read pair
  * below must return the same documents in the same order
@@ -29,7 +29,6 @@ import { db } from '../../firebaseConfig';
 import { trackedGetDoc, trackedGetDocsFromServer } from '../../utils/firestoreMetrics';
 import { clearUserCache } from '../../utils/userCache';
 import { apiRequest, ApiError, readArea, writeArea } from '../client';
-import { sourceFor } from '../dataSource';
 import {
   addDocShadowed,
   deleteDocShadowed,
@@ -51,7 +50,8 @@ export type IssueStatus = 'inprogress' | 'complete';
 const SANDBOX: Board = 'testMessages';
 
 const path = (board: Board, ...rest: string[]) => `/boards/${board}/${rest.map(encodeURIComponent).join('/')}`;
-const onApi = async (board: Board) => board !== SANDBOX && (await sourceFor(AREA)) === 'sqlite';
+/** Every board but the sandbox writes through the API, whatever the read flag says. */
+const onApi = (board: Board) => Promise.resolve(board !== SANDBOX);
 
 /** readArea for a board in the area; the sandbox reads Firestore. */
 function read<T>(board: Board, fromApi: () => Promise<T>, fromFirestore: () => Promise<T>): Promise<T> {
@@ -225,8 +225,8 @@ export function openIssueCount(): Promise<number> {
 // and every other derived field; only what the member chose is sent.
 // ---------------------------------------------------------------------------
 
-/** Who is writing, for the Firestore branch, which still writes the derived
- *  fields itself. */
+/** Who is writing, for the sandbox's Firestore branch, which still writes the
+ *  derived fields itself. */
 export interface Author {
   uid: string;
   username: string;
@@ -257,7 +257,7 @@ export interface Pitch {
   docUrl?: string;
 }
 
-/** The poster's profile tally, on the Firestore branch. The API moves it in
+/** The poster's profile tally, on the sandbox's Firestore branch. The API moves it in
  *  the same commit as the post. Fire-and-forget: a post that succeeded should
  *  not be reported as failed because its counter did not move. */
 async function bumpPostCountOnFirestore(uid: string): Promise<void> {
@@ -269,7 +269,7 @@ async function bumpPostCountOnFirestore(uid: string): Promise<void> {
   }
 }
 
-/** Post to a board. Returns the post as stored (on Firestore, as written,
+/** Post to a board. Returns the post as stored (on the sandbox, as written,
  *  with this device's clock standing in for the server's). */
 export async function createPost(board: Board, input: NewPost, author: Author): Promise<AreaDoc> {
   const chosen: WriteData = { text: input.text };
@@ -376,7 +376,7 @@ export interface NewReply {
 }
 
 /** Reply to a post. Returns the reply's id. The server bumps the post and
- *  sets its count; on Firestore the batch does, as before. */
+ *  sets its count; on the sandbox the batch does. */
 export async function createReply(board: Board, postId: string, input: NewReply, author: Author): Promise<string> {
   const chosen: WriteData = { text: input.text };
   if (input.imageId) chosen.imageId = input.imageId;
@@ -416,7 +416,7 @@ export async function editReply(board: Board, postId: string, replyId: string, t
 }
 
 /** Delete a reply. `shownCount` is the post's count as the page has it: on
- *  Firestore a count already at zero is left alone, since the rules refuse a
+ *  the sandbox a count already at zero is left alone, since the rules refuse a
  *  negative one. The API works the count out itself. */
 export async function deleteReply(board: Board, postId: string, replyId: string, shownCount: number): Promise<void> {
   if (await onApi(board)) {
@@ -433,7 +433,7 @@ export async function deleteReply(board: Board, postId: string, replyId: string,
 // ---------------------------------------------------------------------------
 
 /** Whether this board's writes go to the API, for a caller that builds a
- *  write of its own on the Firestore branch (the Film Club Bot's announcements). */
+ *  write of its own for the sandbox (the Film Club Bot's announcements). */
 export const boardsOnApi = (board: Board) => onApi(board);
 
 /** Admin: the server builds and posts the announcement. */
@@ -444,7 +444,7 @@ export function postFilmAnnouncementViaApi(board: Board, variant: 1 | 2 | 3): Pr
   });
 }
 
-/** Admin, Firestore branch: a bot post built in the browser, as before. */
+/** Admin, sandbox only: a bot post built in the browser. */
 export async function createBotPostOnFirestore(board: Board, data: WriteData): Promise<string> {
   const ref = await addDocShadowed(collection(db, board), { ...data, timestamp: SERVER_TIME, lastActivityAt: SERVER_TIME });
   return ref.id;
