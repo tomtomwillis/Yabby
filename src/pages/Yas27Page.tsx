@@ -28,7 +28,6 @@ const Yas27Page: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [slot, setSlot] = useState<{ start: string; room: PitchRoom | 'any' } | null>(null);
-  const [notice, setNotice] = useState('');
   // Bumped after a pitch so the board remounts and shows it at the top.
   const [boardKey, setBoardKey] = useState(0);
   // In the URL, so a link can open straight onto the board.
@@ -128,9 +127,9 @@ const Yas27Page: React.FC = () => {
 
       <div className="yas-tabs" role="tablist" aria-label="YAS27">
         {([
-          ['timetable', 'Timetable + Info', 'see the schedule & pitch an event'],
-          ['board', 'Message board', 'read the pitches & chat'],
-        ] as const).map(([id, label, hint]) => (
+          ['timetable', 'Timetable + Info'],
+          ['board', 'Message board'],
+        ] as const).map(([id, label]) => (
           <button
             key={id}
             type="button"
@@ -140,18 +139,14 @@ const Yas27Page: React.FC = () => {
             aria-controls={`yas-panel-${id}`}
             className={`yas-tab${tab === id ? ' is-active' : ''}`}
             onClick={() => {
-              setNotice('');
               showTab(id);
               window.umami?.track('yas27-tab', { tab: id });
             }}
           >
             <span className="yas-tab-label">{label}</span>
-            <span className="yas-tab-hint">{hint}</span>
           </button>
         ))}
       </div>
-
-      {notice && <p className="yas-notice" role="status">{notice}</p>}
 
       <section
         id="yas-panel-timetable"
@@ -175,7 +170,6 @@ const Yas27Page: React.FC = () => {
             type="button"
             className="yas-pitch-open"
             onClick={() => {
-              setNotice('');
               setSlot({ start: 'any', room: 'any' });
               window.umami?.track('yas27-pitch-button');
             }}
@@ -197,7 +191,6 @@ const Yas27Page: React.FC = () => {
           events={events}
           loading={loading || loadError}
           onPick={(start, room) => {
-            setNotice('');
             setSlot({ start, room });
           }}
           onSelect={(event) => {
@@ -264,7 +257,6 @@ const Yas27Page: React.FC = () => {
             setSlot(null);
             setBoardKey((k) => k + 1);
             showTab('board');
-            setNotice('Pitch sent — here it is on the board.');
           }}
           onPlaced={(next) => {
             setSlot(null);
@@ -292,6 +284,7 @@ const Yas27Page: React.FC = () => {
           onEdit={openEditor}
           onRemove={(event) => void removeEvent(event)}
           onAccepted={setEvents}
+          onDeleted={() => setBoardKey((k) => k + 1)}
         />
       )}
 

@@ -117,16 +117,6 @@
   line-height: 1.1;
 }
 
-.yas-tab-hint {
-  font-family: var(--font2);
-  font-size: 0.78rem;
-  color: #5566c9;
-}
-
-.yas-tab.is-active .yas-tab-hint {
-  color: #111;
-}
-
 .yas-page [role='tabpanel'][hidden] {
   display: none !important;
 }
@@ -241,11 +231,6 @@
   .yas-tab {
     min-height: 4.5rem;
     padding: 0.8rem 0.5rem;
-  }
-
-  .yas-tab-hint {
-    font-size: 0.7rem;
-    text-align: center;
   }
 
   .yas-details > div + div {

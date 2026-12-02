@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import UsernameLink from '../basic/UsernameLink';
 import Dialog from './Dialog';
 import { lengthLabel, roomLabel, timeRange, type TimetableEvent } from './timetableData';
 
@@ -26,7 +27,7 @@ const EventPopup: React.FC<EventPopupProps> = ({ event, onClose, onEdit, onRemov
           {event.hosts.map((h, i) => (
             <React.Fragment key={h.id}>
               {i > 0 && (i === event.hosts.length - 1 ? ' & ' : ', ')}
-              <Link to={`/user/${h.id}`} onClick={onClose}>{h.name}</Link>
+              <UsernameLink userId={h.id} username={h.name} />
             </React.Fragment>
           ))}
         </p>

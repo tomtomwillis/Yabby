@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { listPitches, type Pitch } from '../../api/areas/boards';
+import { deletePost, listPitches, type Pitch } from '../../api/areas/boards';
 import { loadMembers, type Named } from '../basic/tagging/tagSources';
 import { sanitizeText } from '../../utils/sanitise';
+import UsernameLink from '../basic/UsernameLink';
 import Dialog from './Dialog';
 import type { EventDraft } from './EventEditor';
 import {
@@ -32,17 +33,20 @@ interface AdminPanelProps {
   onRemove: (event: TimetableEvent) => void;
   /** A pitch went straight onto the timetable. */
   onAccepted: (events: TimetableEvent[]) => void;
+  /** A pitch's thread was deleted, so the board should reload. */
+  onDeleted: () => void;
 }
 
 /** Admin: every pitch, accepted or not, and everything on the day. Accept
  *  places a pitch as it was asked for; edit opens the editor filled from it
  *  first. Nothing is written to the pitch itself, so whether it is on the day
  *  is read off the timetable. */
-const AdminPanel: React.FC<AdminPanelProps> = ({ events, onClose, onEdit, onRemove, onAccepted }) => {
+const AdminPanel: React.FC<AdminPanelProps> = ({ events, onClose, onEdit, onRemove, onAccepted, onDeleted }) => {
   const [pitches, setPitches] = useState<PitchRow[] | null>(null);
   const [members, setMembers] = useState<Named[]>([]);
   const [failed, setFailed] = useState('');
   const [accepting, setAccepting] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -125,6 +129,25 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ events, onClose, onEdit, onRemo
     }
   };
 
+  /** Removes the pitch's board thread, replies included. Only offered for
+   *  pitches not on the timetable, so no event is left pointing at a dead post. */
+  const deletePitch = async (row: PitchRow) => {
+    if (!window.confirm(`Delete the pitch "${row.pitch.title}" and its replies? This cannot be undone.`)) return;
+    setError('');
+    setDeleting(row.postId);
+    try {
+      await deletePost('yas27Messages', row.postId);
+      setPitches((rows) => rows?.filter((r) => r.postId !== row.postId) ?? null);
+      onDeleted();
+      window.umami?.track('yas27-pitch-delete');
+    } catch (err) {
+      console.error('Deleting the pitch failed:', err);
+      setError("Couldn't delete that pitch. Please try again.");
+    } finally {
+      setDeleting(null);
+    }
+  };
+
   const sorted = [...events].sort((a, b) => toMinutes(a.start) - toMinutes(b.start) || a.room.localeCompare(b.room));
 
   return (
@@ -155,7 +178,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ events, onClose, onEdit, onRemo
                   <div className="yas-admin-item">
                     <span className="yas-admin-title">{row.pitch.title}</span>
                     <span className="yas-admin-meta">
-                      {row.author.name} · {row.pitch.start === 'any' ? 'any time' : row.pitch.start} · {roomLabel(row.pitch.room)} · {lengthLabel(row.pitch.minutes)}
+                      <UsernameLink userId={row.author.id} username={row.author.name} /> · {row.pitch.start === 'any' ? 'any time' : row.pitch.start} · {roomLabel(row.pitch.room)} · {lengthLabel(row.pitch.minutes)}
                     </span>
                   </div>
                   {event ? (
@@ -164,6 +187,9 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ events, onClose, onEdit, onRemo
                     </button>
                   ) : (
                     <div className="yas-admin-actions">
+                      <button type="button" className="yas-btn" onClick={() => void deletePitch(row)} disabled={!!accepting || deleting === row.postId}>
+                        {deleting === row.postId ? 'deleting…' : 'delete'}
+                      </button>
                       <button type="button" className="yas-btn" onClick={() => onEdit(draftFor(row))} disabled={!!accepting}>
                         edit
                       </button>
