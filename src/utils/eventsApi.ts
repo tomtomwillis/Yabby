@@ -370,7 +370,7 @@ export async function importEventFromLink(url: string): Promise<ImportedEvent> {
 export type EventBotResult = { status: 'posted' | 'skipped'; count: number } | { status: 'exists' };
 
 /** The boards the bot can post to. */
-export const EVENT_BOT_BOARDS = ['messages', 'testMessages'];
+export const EVENT_BOT_BOARDS = ['messages'];
 
 /** Admins only — the backend checks. Posts this week's round-up now. */
 export function postEventBotNow(board: string): Promise<EventBotResult> {

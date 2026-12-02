@@ -98,7 +98,6 @@ const PitchForm: React.FC<PitchFormProps> = ({ initialStart, initialRoom, events
       await createPost(
         'yas27Messages',
         { text: sanitizeHtml(pitchText(pitch, hosts, description)), pitch },
-        { uid: user.uid, username: profile.username, avatar: profile.avatar },
       );
       window.umami?.track('yas27-pitch', { start, room, minutes, hosts: hosts.length });
       onSent();

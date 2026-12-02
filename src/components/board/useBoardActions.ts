@@ -114,7 +114,6 @@ export function useBoardActions({
       const created = await createPost(
         collectionName,
         { text: sanitizedText, imageId, poll, showOnMain: enableCrossPost && crossPostChecked },
-        { uid: auth.currentUser.uid, username: userData.username, avatar: userData.avatar },
       );
       // Prepended once written, so the new post appears without a reload.
       setMessages((prev) => [mapMessageDoc(asBoardDoc(created), auth.currentUser?.uid), ...prev]);
@@ -152,7 +151,7 @@ export function useBoardActions({
 
     applyLocal(next);
     try {
-      await votePoll(boardOf(message), messageId, uid, next);
+      await votePoll(boardOf(message), messageId, next);
     } catch (error) {
       console.error('Error toggling poll vote:', error);
       applyLocal(current);
@@ -166,10 +165,6 @@ export function useBoardActions({
     setLoading(true);
     try {
       const result = await postFilmAnnouncement(collectionName, variant, auth.currentUser.uid);
-      if ('error' in result) {
-        alert(result.error);
-        return;
-      }
       setMessages((prev) => [result.message, ...prev]);
     } catch (error) {
       console.error('Film announce failed:', error);
@@ -214,7 +209,7 @@ export function useBoardActions({
     setMessages((prev) => prev.map((m) => (m.id === messageId ? withReaction(m, uid, !wasReacted) : m)));
 
     try {
-      await setPostReaction(boardOf(message), messageId, uid, !wasReacted);
+      await setPostReaction(boardOf(message), messageId, !wasReacted);
     } catch (error) {
       console.error('Error toggling reaction:', error);
       setMessages((prev) => prev.map((m) => (m.id === messageId ? withReaction(m, uid, wasReacted) : m)));
@@ -286,7 +281,6 @@ export function useBoardActions({
           board,
           messageId,
           { text: sanitizedText, imageId },
-          { uid: auth.currentUser.uid, username: userData.username, avatar: userData.avatar },
         );
       } catch (error) {
         setMessages((prev) => prev.map((m) => (m.id === messageId ? withoutReply(m, pendingId) : m)));
@@ -329,7 +323,7 @@ export function useBoardActions({
     applyToggle(!wasReacted);
 
     try {
-      await setReplyReaction(boardOf(message), messageId, replyId, uid, !wasReacted);
+      await setReplyReaction(boardOf(message), messageId, replyId, !wasReacted);
     } catch (error) {
       console.error('Error toggling reply reaction:', error);
       applyToggle(wasReacted);
@@ -410,7 +404,7 @@ export function useBoardActions({
     const board = boardOf(message);
     const messageId = message.id;
     try {
-      await deleteReply(board, messageId, replyId, message.replyCount ?? 0);
+      await deleteReply(board, messageId, replyId);
       setMessages((prev) => prev.map((m) => (m.id === messageId ? withoutReply(m, replyId) : m)));
     } catch (error) {
       console.error('Error deleting reply:', error);

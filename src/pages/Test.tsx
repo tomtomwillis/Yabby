@@ -3,7 +3,7 @@ import { useAuthState } from 'react-firebase-hooks/auth';
 import { auth } from '../firebaseConfig';
 import { getUserData, recountStickers } from '../utils/userCache';
 import { useAdmin } from '../utils/useAdmin';
-import { testSuites, MARKER, SANDBOX_MESSAGES, type TestContext, type TestSuite } from './testSuites';
+import { testSuites, MARKER, type TestContext, type TestSuite } from './testSuites';
 import { quickChecks } from './testChecks';
 import Header from '../components/basic/Header';
 import Button from '../components/basic/Button';
@@ -11,11 +11,9 @@ import TextBox from '../components/basic/MessageTextBox';
 import UserMessage from '../components/basic/UserMessages';
 import Carousel from '../components/basic/Carousel';
 import CarouselAlbums from '../components/CarouselAlbums';
-import MessageBoard from '../components/MessageBoard';
 import { NAVIDROME_SERVER_URL, fetchSubsonicJson } from '../utils/navidrome';
 import '../App.css';
 import '../components/basic/TextAnimations.css';
-import './MessageBoardPage.css';
 import './Test.css';
 
 type Status = 'pending' | 'running' | 'pass' | 'fail';
@@ -223,37 +221,6 @@ export default function Test() {
         </div>
       </section>
 
-      <section className="test-panel">
-        <h2 className="test-panel__heading">Sandbox message board</h2>
-        <p className="test-panel__intro">
-          A real message board wired to the <code>{SANDBOX_MESSAGES}</code> collection. Post, react, reply,
-          edit and delete here to check the board by hand. Nobody sees any of it. Images you attach do get
-          uploaded for real, because the server has no way to delete them.
-        </p>
-        {/* The same props the real board is given, minus the cross-posts, so
-            what is tried here is what is shipped. The page's stylesheet is
-            scoped to .mb-board and sizes from the same fallback, so this wrapper
-            is all it needs. */}
-        <div className="mb-board">
-          <MessageBoard
-            collectionName={SANDBOX_MESSAGES}
-            enableReactions
-            enableReplies
-            enableFilmAnnounce={false}
-            showPosterStats
-            showComposerAvatar
-            replyPreviewCount={2}
-            ledger
-            listHeader={
-              <div className="mb-board-bar">
-                <span className="mb-board-bar-label">threads</span>
-                <span className="mb-board-bar-rule" aria-hidden="true"></span>
-                <span className="mb-board-bar-note">newest activity first</span>
-              </div>
-            }
-          />
-        </div>
-      </section>
 
       <section className="test-gallery">
         <h2 className="test-panel__heading">Component rendering</h2>
