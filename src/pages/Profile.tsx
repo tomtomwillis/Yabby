@@ -1,13 +1,11 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { getAuth } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
-import { updateDocShadowed, writeBatchShadowed } from '../api/shadow';
-import { db } from '../firebaseConfig';
-import { clearUserCache } from '../utils/userCache';
+import { ApiError } from '../api/client';
+import { ProfileSaveError, saveProfile } from '../api/areas/profiles';
+import { clearUserCache, loadUserProfile } from '../utils/userCache';
 import { sanitizeHtml, sanitizeText } from '../utils/sanitise';
 import Header from '../components/basic/Header';
-import { readSocials } from '../utils/socials';
 import { useAdmin } from '../utils/useAdmin';
 import ProfileView from '../components/profile/ProfileView';
 import ProfileEditForm from '../components/profile/ProfileEditForm';
@@ -16,7 +14,6 @@ import {
   EMPTY_PROFILE,
   PRONOUNS_MAX,
   draftFrom,
-  sameSocials,
   validateProfileDraft,
   type ProfileDraft,
   type SavedProfile,
@@ -45,30 +42,27 @@ const Profile: React.FC = () => {
       const currentUser = auth.currentUser;
       if (currentUser) {
         try {
-          const userDoc = doc(db, 'users', currentUser.uid);
-          const docSnap = await getDoc(userDoc);
+          // Fresh, not the cached copy: this is the page that edits it.
+          clearUserCache(currentUser.uid);
+          const data = await loadUserProfile(currentUser.uid);
+          const color = data.color || 'blue';
+          const shape = data.shape || 'star';
 
-          if (docSnap.exists()) {
-            const data = docSnap.data();
-            const color = data.color || 'blue';
-            const shape = data.shape || 'star';
-
-            setProfile({
-              username: data.username || '',
-              color,
-              shape,
-              avatar: data.avatar || `/Stickers/avatar_${shape}_${color}.webp`,
-              bio: data.bio || '',
-              pronouns: typeof data.pronouns === 'string' ? data.pronouns : '',
-              siteUrl: data.siteUrl || '',
-              locationFlag: data.locationFlag || '',
-              locationText: data.locationText || '',
-              socials: readSocials(data.socials),
-            });
-            setAvatarBroken(false);
-            setNekoEnabled(data.nekoEnabled === true);
-            setDesignToolEnabled(data.designToolEnabled === true);
-          }
+          setProfile({
+            username: data.hasUsername ? data.username : '',
+            color,
+            shape,
+            avatar: data.avatar || `/Stickers/avatar_${shape}_${color}.webp`,
+            bio: data.bio,
+            pronouns: data.pronouns,
+            siteUrl: data.siteUrl,
+            locationFlag: data.locationFlag,
+            locationText: data.locationText,
+            socials: data.socials,
+          });
+          setAvatarBroken(false);
+          setNekoEnabled(data.nekoEnabled);
+          setDesignToolEnabled(data.designToolEnabled);
         } catch (error) {
           console.error('Error fetching profile:', error);
         }
@@ -126,36 +120,9 @@ const Profile: React.FC = () => {
       // A web address never carries markup, so strip tags outright.
       const sanitizedSiteUrl = sanitizeText(draft.siteUrl.trim());
       const sanitizedLocationText = sanitizeHtml(draft.locationText.trim());
-      const userDoc = doc(db, 'users', user.uid);
 
-      // A username is only the writer's while the reservation under its
-      // lowercased form is theirs, so a rename has to release the old name and
-      // claim the new one alongside the profile write. One batch: if the name
-      // is already taken the create fails and the profile keeps its old name.
-      const oldKey = profile.username ? profile.username.toLowerCase() : null;
-      const newKey = newUsername.toLowerCase();
-      const batch = writeBatchShadowed(db);
-
-      if (newKey !== oldKey) {
-        // The batch would fail on its own if the name were taken, but only
-        // with a permission error that reads like any other write failure.
-        const held = await getDoc(doc(db, 'usernames', newKey));
-        if (held.exists() && held.data().uid !== user.uid) {
-          setSaveMessage('That username is already taken.');
-          setSaveSuccess(false);
-          setSaving(false);
-          return;
-        }
-        if (oldKey) batch.delete(doc(db, 'usernames', oldKey));
-        // Reservations are create-or-delete only, so a name this user already
-        // holds is left as it stands rather than rewritten.
-        if (!held.exists()) {
-          batch.set(doc(db, 'usernames', newKey), { uid: user.uid, username: newUsername });
-        }
-      }
-
-      batch.set(
-        userDoc,
+      await saveProfile(
+        user.uid,
         {
           username: newUsername,
           color: draft.color,
@@ -166,18 +133,10 @@ const Profile: React.FC = () => {
           siteUrl: sanitizedSiteUrl,
           locationFlag: draft.locationFlag,
           locationText: sanitizedLocationText,
+          socials: newSocials,
         },
-        { merge: true }
+        { username: profile.username, socials: profile.socials },
       );
-
-      await batch.commit();
-
-      // Apart from the batch because a merging set merges nested maps key by
-      // key, so a removed account would survive it. An update replaces the
-      // field whole.
-      if (!sameSocials(newSocials, profile.socials)) {
-        await updateDocShadowed(userDoc, { socials: newSocials });
-      }
 
       setProfile({
         username: newUsername,
@@ -203,12 +162,14 @@ const Profile: React.FC = () => {
       }, 3000);
     } catch (error) {
       console.error('Error saving profile:', error);
-      // A rename that loses the race for a name lands here, since the
-      // reservation create is what the rules refuse.
+      // On Firestore, a rename that loses the race for a name lands here, since
+      // the reservation create is what the rules refuse.
       setSaveMessage(
-        newUsername.toLowerCase() !== profile.username.toLowerCase()
-          ? 'Could not save — that username may have just been taken.'
-          : 'Failed to save. Please try again.'
+        error instanceof ProfileSaveError || (error instanceof ApiError && error.status > 0 && error.status < 500)
+          ? error.message
+          : newUsername.toLowerCase() !== profile.username.toLowerCase()
+            ? 'Could not save — that username may have just been taken.'
+            : 'Failed to save. Please try again.'
       );
       setSaveSuccess(false);
 

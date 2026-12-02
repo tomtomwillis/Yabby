@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { auth } from '../../firebaseConfig';
-import { getUserData } from '../../utils/userCache';
+import { getUserProfile } from '../../utils/userCache';
 import { boardPage, getPost, getReplies, replyPreviews, type Board, type BoardCursor } from '../../api/areas/boards';
 import type { CrossPostSource, Message, Reaction } from '../../types/firestore';
 import {
@@ -35,7 +35,7 @@ interface Options {
 const resolveReactions = async (reactedBy: string[]): Promise<Reaction[]> => {
   return Promise.all(
     reactedBy.map(async (uid) => {
-      const data = await getUserData(uid);
+      const data = await getUserProfile(uid);
       return { userId: uid, username: data.username, timestamp: null };
     }),
   );
@@ -273,7 +273,7 @@ export function useBoardMessages({
       .map(([uid]) => uid);
     if (uids.length === 0) return;
     try {
-      const names = await Promise.all(uids.map(async (uid) => (await getUserData(uid)).username));
+      const names = await Promise.all(uids.map(async (uid) => (await getUserProfile(uid)).username));
       setMessages((prev) =>
         prev.map((m) =>
           m.id === messageId

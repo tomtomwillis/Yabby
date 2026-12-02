@@ -14,6 +14,7 @@ import {
 import { authedJson, MEDIA_API_URL } from '../api/media';
 import { peekEvent, rememberStatus } from './eventsApi';
 import { clearUserCache } from './userCache';
+import { saveProfileSettings } from '../api/areas/profiles';
 import { statusFrom, type CalendarEvent, type EventStatus } from '../components/events/eventTypes';
 
 /*
@@ -206,7 +207,7 @@ function restoreStatus(before: CalendarEvent, uid: string) {
  */
 export async function setCalendarSharing(patch: { calendarPublic?: boolean; calendarFeedPublic?: boolean }): Promise<void> {
   const uid = requireUid();
-  await updateDocShadowed(doc(db, 'users', uid), patch);
+  await saveProfileSettings(uid, patch);
   clearUserCache(uid);
 }
 

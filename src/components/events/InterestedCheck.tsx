@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useAuthState } from 'react-firebase-hooks/auth';
 import { auth } from '../../firebaseConfig';
 import { setEventStatus, useEventInterests } from '../../utils/eventInterests';
-import { getUserData } from '../../utils/userCache';
+import { getUserProfile } from '../../utils/userCache';
 import { attendanceIn, type CalendarEvent, type EventStatus } from './eventTypes';
 import './InterestedCheck.css';
 
@@ -27,7 +27,7 @@ const WhoCount: React.FC<{ count: number; label: string; userIds: string[] }> = 
     );
     if (names?.key === namesKey) return;
     // Through the shared profile cache: authors and posters are mostly in it already.
-    Promise.all(userIds.map((id) => getUserData(id).then((p) => p.username)))
+    Promise.all(userIds.map((id) => getUserProfile(id).then((p) => p.username)))
       .then((list) => setNames({ key: namesKey, list }))
       .catch(() => {});
   };

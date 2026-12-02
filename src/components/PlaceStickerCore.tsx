@@ -2,12 +2,11 @@
 // Core sticker placement functionality - shared across all placement modes
 import React, { useState, useEffect, useRef } from 'react';
 import './PlaceStickerCore.css';
-import { db, auth } from '../firebaseConfig';
-import { doc, getDoc } from 'firebase/firestore';
+import { auth } from '../firebaseConfig';
 import { createSticker, stickersOnAlbums, type NewSticker } from '../api/areas/stickers';
 import { ApiError } from '../api/client';
 import { clearStickerWall } from '../utils/stickerWall';
-import { clearUserCache } from '../utils/userCache';
+import { clearUserCache, loadUserProfile } from '../utils/userCache';
 import MessageTextBox from './basic/MessageTextBox';
 import Button from './basic/Button';
 import { fetchSubsonicJson } from '../utils/navidrome';
@@ -82,16 +81,9 @@ const PlaceStickerCore: React.FC<PlaceStickerCoreProps> = ({
     if (!user) return;
 
     try {
-      const userDoc = doc(db, 'users', user.uid);
-      const docSnap = await getDoc(userDoc);
-
-      if (docSnap.exists()) {
-        const data = docSnap.data();
-        const stickerFilename = data.avatar?.split('/').pop();
-        setUserSticker(stickerFilename ? `/Stickers/${stickerFilename}` : null);
-      } else {
-        setUserSticker(null);
-      }
+      const { avatar } = await loadUserProfile(user.uid);
+      const stickerFilename = avatar.split('/').pop();
+      setUserSticker(stickerFilename ? `/Stickers/${stickerFilename}` : null);
     } catch (error) {
       console.error('Error fetching user sticker:', error);
     }

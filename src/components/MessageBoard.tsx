@@ -5,7 +5,7 @@ import './MessageBoard.css';
 import ForumBox from './basic/ForumMessageBox';
 import Button from './basic/Button';
 import { useAdmin } from '../utils/useAdmin';
-import { getUserData } from '../utils/userCache';
+import { getUserProfile } from '../utils/userCache';
 import { EVENT_BOT_BOARDS } from '../utils/eventsApi';
 import { formatTimestamp } from '../utils/formatTimestamp';
 import type { CrossPostSource } from '../types/firestore';
@@ -144,7 +144,7 @@ const MessageBoard: React.FC<MessageBoardProps> = ({
     const uid = auth.currentUser?.uid;
     if (!uid) return;
     let live = true;
-    getUserData(uid).then((data) => {
+    getUserProfile(uid).then((data) => {
       if (!live) return;
       setComposerAvatar(data.avatar);
       setComposerName(data.username);

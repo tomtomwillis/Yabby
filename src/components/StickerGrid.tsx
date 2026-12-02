@@ -6,7 +6,7 @@ import StickerAlbumPlayer, { StickerFavoritePlay } from './StickerAlbumPlayer';
 import './StickerGrid.css';
 import { auth } from '../firebaseConfig';
 import { getAllStickers, type WallSticker as Sticker } from '../utils/stickerWall';
-import { getUserData } from '../utils/userCache';
+import { getUserProfile } from '../utils/userCache';
 import { musicSessionReady } from '../utils/musicSession';
 import { albumCoverUrl, COVER_LARGE, COVER_TILE } from '../utils/navidrome';
 
@@ -119,7 +119,7 @@ const StickerGrid: React.FC<StickerGridProps> = ({ sortMode, shuffleKey, filterU
         const uniqueUserIds = [...new Set(allStickers.map(s => s.userId))];
         const userList = await Promise.all(
           uniqueUserIds.map(async (userId) => {
-            const data = await getUserData(userId);
+            const data = await getUserProfile(userId);
             return { userId, username: data.username };
           })
         );
@@ -182,7 +182,7 @@ const StickerGrid: React.FC<StickerGridProps> = ({ sortMode, shuffleKey, filterU
     setPopup({
       stickers: await Promise.all(
         album.stickers.map(async (sticker) => {
-          const userData = await getUserData(sticker.userId);
+          const userData = await getUserProfile(sticker.userId);
           const timestamp = sticker.timestamp?.toDate
             ? sticker.timestamp.toDate().toLocaleString()
             : 'Unknown time';

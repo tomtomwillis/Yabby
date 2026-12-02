@@ -1,8 +1,6 @@
 import React, { useState } from 'react';
 import { getAuth, sendPasswordResetEmail, signOut, type User } from 'firebase/auth';
-import { doc } from 'firebase/firestore';
-import { updateDocShadowed } from '../../api/shadow';
-import { db } from '../../firebaseConfig';
+import { saveProfileSettings } from '../../api/areas/profiles';
 import { clearUserCache } from '../../utils/userCache';
 import YeishinTokens from '../YeishinTokens';
 
@@ -69,7 +67,7 @@ const AccountSettings: React.FC<AccountSettingsProps> = ({
     window.dispatchEvent(new CustomEvent('oneko-toggle', { detail: newValue }));
 
     try {
-      await updateDocShadowed(doc(db, 'users', user.uid), { nekoEnabled: newValue });
+      await saveProfileSettings(user.uid, { nekoEnabled: newValue });
       clearUserCache(user.uid);
     } catch {
       // Revert on failure
@@ -87,7 +85,7 @@ const AccountSettings: React.FC<AccountSettingsProps> = ({
     window.dispatchEvent(new CustomEvent('design-tool-toggle', { detail: newValue }));
 
     try {
-      await updateDocShadowed(doc(db, 'users', user.uid), { designToolEnabled: newValue });
+      await saveProfileSettings(user.uid, { designToolEnabled: newValue });
       clearUserCache(user.uid);
     } catch {
       setDesignToolEnabled(!newValue);

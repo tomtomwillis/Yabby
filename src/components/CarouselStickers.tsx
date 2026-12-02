@@ -11,7 +11,7 @@ import { deleteSticker, randomStickers, recentStickers, stickersOnAlbums } from 
 import { ApiError } from '../api/client';
 import { useAdmin } from '../utils/useAdmin';
 import { clearStickerWall } from '../utils/stickerWall';
-import { getUserData, clearUserCache } from '../utils/userCache';
+import { getUserProfile, clearUserCache } from '../utils/userCache';
 import type { FirestoreTimestamp } from '../types/firestore';
 
 interface Sticker {
@@ -302,7 +302,7 @@ const CarouselStickers = forwardRef<CarouselStickersHandle, CarouselStickersProp
       anchor,
       stickers: await Promise.all(
         album.stickers.map(async (sticker) => {
-          const userData = await getUserData(sticker.userId);
+          const userData = await getUserProfile(sticker.userId);
           const timestamp = sticker.timestamp?.toDate
             ? sticker.timestamp.toDate().toLocaleString()
             : 'Unknown time';

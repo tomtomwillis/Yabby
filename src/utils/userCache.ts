@@ -1,9 +1,17 @@
-import type { User } from 'firebase/auth';
-import { collection, doc, Timestamp, type DocumentData } from 'firebase/firestore';
-import { db } from '../firebaseConfig';
-import { trackedGetDoc, trackedGetDocs } from './firestoreMetrics';
-import { updateDocShadowed } from '../api/shadow';
-import { allStickers } from '../api/areas/stickers';
+/**
+ * The one way to read a profile. Every read goes through
+ * src/api/areas/profiles.ts, which follows the profiles flag. This file only
+ * reads and caches; profile writes are in that module.
+ *
+ * Which read to use:
+ *   - loadUserProfile throws when the read fails. Use it wherever an empty
+ *     profile would be acted on: a save, a post, "set a username first".
+ *   - getUserProfile never throws, and shows the empty profile instead. Use it
+ *     for drawing names and avatars.
+ */
+
+import type { DocumentData } from 'firebase/firestore';
+import { readAllProfiles, readProfile } from '../api/areas/profiles';
 import { readSocials, type Socials } from './socials';
 
 const CACHE_DURATION = 30 * 60 * 1000; // 30 minutes
@@ -18,6 +26,9 @@ export interface UserProfile {
       the name on the post would not be the name on the profile. */
   hasUsername: boolean;
   avatar: string;
+  /** The avatar builder's choices; '' when never chosen. */
+  color: string;
+  shape: string;
   bio: string;
   pronouns: string;
   siteUrl: string;
@@ -43,6 +54,8 @@ const EMPTY: UserProfile = {
   username: 'Anonymous',
   hasUsername: false,
   avatar: '',
+  color: '',
+  shape: '',
   bio: '',
   pronouns: '',
   siteUrl: '',
@@ -64,6 +77,8 @@ function toProfile(data: DocumentData): UserProfile {
     username: data.username || 'Anonymous',
     hasUsername: typeof data.username === 'string' && data.username.trim().length > 0,
     avatar: data.avatar || '',
+    color: typeof data.color === 'string' ? data.color : '',
+    shape: typeof data.shape === 'string' ? data.shape : '',
     bio: data.bio || '',
     pronouns: typeof data.pronouns === 'string' ? data.pronouns : '',
     siteUrl: data.siteUrl || '',
@@ -86,7 +101,7 @@ type CacheEntry = UserProfile & { timestamp: number };
 const cache = new Map<string, CacheEntry>();
 const inFlight = new Map<string, Promise<UserProfile>>();
 
-const STORAGE_KEY = 'yabbyville.userCache.v5';
+const STORAGE_KEY = 'yabbyville.userCache.v6';
 const FLUSH_DELAY = 200;
 
 /* Session storage rather than local: a profile that outlived the browser could
@@ -172,8 +187,8 @@ export async function loadUserProfile(userId: string): Promise<UserProfile> {
 
   const promise = (async () => {
     try {
-      const userDoc = await trackedGetDoc(doc(db, 'users', userId));
-      const userData = userDoc.exists() ? toProfile(userDoc.data()) : EMPTY;
+      const data = await readProfile(userId);
+      const userData = data ? toProfile(data) : EMPTY;
 
       cache.set(userId, { ...userData, timestamp: Date.now() });
       persist();
@@ -210,11 +225,11 @@ export function getAllUserProfiles(): Promise<DirectoryEntry[]> {
     return directory.entries;
   }
 
-  const entries = trackedGetDocs(collection(db, 'users')).then((snap) => {
+  const entries = readAllProfiles().then((docs) => {
     const now = Date.now();
     const list: DirectoryEntry[] = [];
-    snap.forEach((userDoc) => {
-      const profile = toProfile(userDoc.data());
+    docs.forEach((userDoc) => {
+      const profile = toProfile(userDoc.data);
       cache.set(userDoc.id, { ...profile, timestamp: now });
       if (profile.hasUsername) list.push({ ...profile, userId: userDoc.id });
     });
@@ -229,64 +244,9 @@ export function getAllUserProfiles(): Promise<DirectoryEntry[]> {
   return entries;
 }
 
-export async function getUserData(
-  userId: string,
-): Promise<{ username: string; avatar: string; hasUsername: boolean }> {
-  const { username, avatar, hasUsername } = await getUserProfile(userId);
-  return { username, avatar, hasUsername };
-}
-
-/** Copies the account's Auth creation time onto the profile the first time
-    someone signs in without one. Goes through the same cached profile read the
-    board already does, so on a normal session it costs no extra reads; the
-    write only ever happens once per account.
-    Silent on failure: anyone who has not saved a profile has no users document
-    to update, and the rules require a valid username on every write to one. */
-export async function ensureJoinedAt(user: User): Promise<void> {
-  const creationTime = user.metadata.creationTime;
-  if (!creationTime) return;
-
-  try {
-    const profile = await loadUserProfile(user.uid);
-    if (profile.joinedAt) return;
-
-    await updateDocShadowed(doc(db, 'users', user.uid), {
-      joinedAt: Timestamp.fromDate(new Date(creationTime)),
-    });
-    clearUserCache(user.uid);
-  } catch {
-    // A failed read, no profile document yet, or a rejected write. The next
-    // sign-in tries again, and until then there is nothing to show in the gutter.
-  }
-}
-
-/** Admin only: sets every member's stickerCount from the stickers that exist.
-    One read per sticker and per profile, so this is a repair tool for /test,
-    not something to run on a page load. Writes only the counts that are wrong,
-    and returns how many that was. */
-export async function recountStickers(): Promise<{ stickers: number; changed: number }> {
-  const [stickers, userSnap] = await Promise.all([
-    allStickers(),
-    trackedGetDocs(collection(db, 'users')),
-  ]);
-
-  const counts = new Map<string, number>();
-  stickers.forEach((sticker) => {
-    const userId = sticker.data.userId;
-    if (typeof userId === 'string') counts.set(userId, (counts.get(userId) ?? 0) + 1);
-  });
-
-  let changed = 0;
-  for (const userDoc of userSnap.docs) {
-    const actual = counts.get(userDoc.id) ?? 0;
-    const stored = userDoc.data().stickerCount;
-    if (stored === actual || (stored === undefined && actual === 0)) continue;
-    await updateDocShadowed(userDoc.ref, { stickerCount: actual });
-    cache.delete(userDoc.id);
-    changed += 1;
-  }
-
+/** Forget every profile, after a change that touches many of them. */
+export function clearAllUserCache(): void {
+  cache.clear();
   directory = null;
   persist();
-  return { stickers: stickers.length, changed };
 }

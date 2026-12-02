@@ -9,7 +9,7 @@ import TravelConfirmForm from '../components/travel/TravelConfirmForm';
 import TravelFilters, { type Facet } from '../components/travel/TravelFilters';
 import TravelPlaceBubble from '../components/travel/TravelPlaceBubble';
 import TravelRecommendationList from '../components/travel/TravelRecommendationList';
-import { getUserData } from '../utils/userCache';
+import { getUserProfile } from '../utils/userCache';
 import { onPageScroll, scrollPageTo } from '../utils/pageScroll';
 import {
   categoryFromOsm,
@@ -118,7 +118,7 @@ export default function TravelPage() {
       const userIds = Array.from(new Set(Object.keys(m)));
       const entries = await Promise.all(
         userIds.map(async (uid) => {
-          const data = await getUserData(uid);
+          const data = await getUserProfile(uid);
           return [uid, data.username] as const;
         }),
       );
@@ -136,7 +136,7 @@ export default function TravelPage() {
 
   useEffect(() => {
     if (!user) return;
-    getUserData(user.uid).then((data) => {
+    getUserProfile(user.uid).then((data) => {
       setCurrentUserAvatar(data.avatar || '');
     });
   }, [user]);

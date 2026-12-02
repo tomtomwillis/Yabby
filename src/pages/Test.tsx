@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuthState } from 'react-firebase-hooks/auth';
 import { auth } from '../firebaseConfig';
-import { getUserData, recountStickers } from '../utils/userCache';
+import { clearAllUserCache, getUserProfile } from '../utils/userCache';
+import { recountStickers } from '../api/areas/profiles';
 import { useAdmin } from '../utils/useAdmin';
 import { testSuites, MARKER, type TestContext, type TestSuite } from './testSuites';
 import { quickChecks } from './testChecks';
@@ -48,7 +49,7 @@ export default function Test() {
 
   useEffect(() => {
     if (!user) return;
-    getUserData(user.uid).then(setProfile);
+    getUserProfile(user.uid).then(setProfile);
   }, [user]);
 
   const runSuite = useCallback(
@@ -292,6 +293,7 @@ const StickerRecount = () => {
     setNote('');
     try {
       const { stickers, changed } = await recountStickers();
+      clearAllUserCache();
       setNote(`Counted ${stickers} stickers. Updated ${changed} profile${changed === 1 ? '' : 's'}.`);
     } catch (err) {
       setNote(`Recount failed: ${errorMessage(err)}`);

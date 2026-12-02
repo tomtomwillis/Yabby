@@ -7,7 +7,7 @@ import {
   setDocShadowed, updateDocShadowed, deleteDocShadowed, reportWrite, DELETE_FIELD,
 } from '../../api/shadow';
 import { db, auth } from '../../firebaseConfig';
-import { getUserData } from '../../utils/userCache';
+import { getUserProfile } from '../../utils/userCache';
 import { useAdmin } from '../../utils/useAdmin';
 import { useFilmClub, MAX_SUBMISSIONS_PER_MONTH, type Submission } from '../../utils/useFilmClub';
 import FilmCard from './FilmCard';
@@ -306,7 +306,7 @@ function FilmClub() {
     if (!adminFilmSelection) return;
     setAdminSaveStatus('saving');
     try {
-      const { username } = await getUserData(auth.currentUser?.uid ?? '');
+      const { username } = await getUserProfile(auth.currentUser?.uid ?? '');
       const currentFilm: FilmData = {
         tmdbId: adminFilmSelection.id,
         title: adminFilmSelection.title,

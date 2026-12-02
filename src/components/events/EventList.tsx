@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import Lightbox from '../basic/Lightbox';
 import UsernameLink from '../basic/UsernameLink';
 import { eventImageUrl } from '../../utils/eventsApi';
-import { getUserData } from '../../utils/userCache';
+import { getUserProfile } from '../../utils/userCache';
 import { normalizeAvatarPath } from '../../utils/avatarPath';
 import { validateUrl } from '../../utils/sanitise';
 import EventLineup from './EventLineup';
@@ -21,7 +21,7 @@ const EventAuthor: React.FC<{ userId: string; username: string }> = ({ userId, u
   useEffect(() => {
     if (!userId) return;
     let live = true;
-    getUserData(userId)
+    getUserProfile(userId)
       .then((data) => {
         if (live) setAvatar(normalizeAvatarPath(data.avatar));
       })
