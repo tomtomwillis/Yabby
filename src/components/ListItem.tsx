@@ -5,7 +5,7 @@ import { parseMessageHTML } from './basic/messageText';
 import { normalizeAvatarPath } from '../utils/avatarPath';
 import ListAlbumTracks from './ListAlbumTracks';
 import { toListLink } from './listDraft';
-import { albumCoverUrl, displayImageUrl } from '../utils/navidrome';
+import { albumCoverUrl, COVER_LARGE, displayImageUrl } from '../utils/navidrome';
 
 interface BaseListItemProps {
   type: 'album' | 'custom';
@@ -63,7 +63,7 @@ const ListItem: React.FC<ListItemProps> = (props) => {
       return {
         title: props.albumTitle,
         subtitle: `by ${props.albumArtist}`,
-        imageUrl: albumCoverUrl(props.albumId, 300),
+        imageUrl: albumCoverUrl(props.albumId, COVER_LARGE),
         imageAlt: `${props.albumTitle} by ${props.albumArtist}`,
         clickable: true,
         typeLabel: '[album]'
@@ -99,11 +99,11 @@ const ListItem: React.FC<ListItemProps> = (props) => {
             onClick={handleItemClick}
             aria-label={`Open ${itemDetails.title}`}
           >
-            <img src={itemDetails.imageUrl} alt={itemDetails.imageAlt} onError={handleImageError} />
+            <img src={itemDetails.imageUrl} alt={itemDetails.imageAlt} loading="lazy" decoding="async" onError={handleImageError} />
           </button>
         ) : (
           <span className="ls-item-thumb">
-            <img src={itemDetails.imageUrl} alt={itemDetails.imageAlt} onError={handleImageError} />
+            <img src={itemDetails.imageUrl} alt={itemDetails.imageAlt} loading="lazy" decoding="async" onError={handleImageError} />
           </span>
         )
       )}
