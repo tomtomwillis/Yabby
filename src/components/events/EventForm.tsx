@@ -28,10 +28,8 @@ import TagTextarea from '../basic/tagging/TagTextarea';
 import LineupEditor from './LineupEditor';
 import CityInput from './CityInput';
 import { useAdmin } from '../../utils/useAdmin';
+import { MAX_IMAGE_BYTES } from '../../utils/imageAttach';
 import './EventForm.css';
-
-// Matches MAX_FILE_SIZE in backend_server/routes/messageImages.js
-const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 
 interface EventFormProps {
   /** The event being edited, or undefined for a new one. */

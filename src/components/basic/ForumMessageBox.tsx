@@ -5,9 +5,7 @@ import { normalizeAvatarPath } from '../../utils/avatarPath';
 import PollComposeModal, { type PollDraft } from './PollComposeModal';
 import { useTagging, type TagAction } from './tagging/useTagging';
 import TagSuggestions from './tagging/TagSuggestions';
-
-// Matches MAX_FILE_SIZE in backend_server/routes/messageImages.js
-const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+import { imageFileProblem, imageFromClipboard } from '../../utils/imageAttach';
 
 interface ForumMessageBoxProps {
   placeholder?: string;
@@ -142,14 +140,9 @@ const ForumBox: React.FC<ForumMessageBoxProps> = ({
 
   // The one path all three attach methods go through: paste, picker, drop.
   const attachImageFile = (file: File, method: 'paste' | 'picker' | 'drop') => {
-    // Deliberately looser than the server's allow-list: some platforms report
-    // an empty or odd MIME type (HEIC especially), and the server is the gate.
-    if (!file.type.startsWith('image/')) {
-      alert('Only image files can be attached.');
-      return;
-    }
-    if (file.size > MAX_IMAGE_BYTES) {
-      alert('Image must be under 8 MB.');
+    const problem = imageFileProblem(file);
+    if (problem) {
+      alert(problem);
       return;
     }
     if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
@@ -159,17 +152,10 @@ const ForumBox: React.FC<ForumMessageBoxProps> = ({
   };
 
   const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
-    const items = e.clipboardData?.items;
-    if (!items) return;
-    for (const item of Array.from(items)) {
-      if (item.type.startsWith('image/')) {
-        e.preventDefault();
-        const file = item.getAsFile();
-        if (!file) return;
-        attachImageFile(file, 'paste');
-        return;
-      }
-    }
+    const file = imageFromClipboard(e.clipboardData);
+    if (!file) return;
+    e.preventDefault();
+    attachImageFile(file, 'paste');
   };
 
   const dragEnabled = !!onImageAttach && !disabled;

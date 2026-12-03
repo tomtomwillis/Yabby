@@ -6,6 +6,8 @@ import AlbumSearchBox from './basic/AlbumSearchBox';
 import { albumCoverUrl, displayImageUrl, fetchAlbumSummary } from '../utils/navidrome';
 import { loadUserProfile } from '../utils/userCache';
 import TagTextarea from './basic/tagging/TagTextarea';
+import ListImageField from './ListImageField';
+import { useListImageUpload } from './useListImageUpload';
 import { initialDraft, isBadLink, listDraft, problems, toListLink, toSaveRequest, type DraftItem, type ListRole } from './listDraft';
 import './CreateList.css';
 import type { List } from '../types/firestore';
@@ -58,6 +60,10 @@ const CreateList: React.FC<CreateListProps> = ({
   const [editingText, setEditingText] = useState('');
   const [editingImageUrl, setEditingImageUrl] = useState('');
   const [editingLinkUrl, setEditingLinkUrl] = useState('');
+
+  const customImage = useListImageUpload(setCustomImageUrl);
+  const editingImage = useListImageUpload(setEditingImageUrl);
+  const imageUploading = customImage.uploading || editingImage.uploading;
 
   // Load existing items when in edit mode
   useEffect(() => {
@@ -196,6 +202,7 @@ const CreateList: React.FC<CreateListProps> = ({
   const startEditingItem = (index: number, currentText: string) => {
     setEditingItemIndex(index);
     setEditingText(currentText || '');
+    editingImage.clearNote();
     
     // If it's a custom item, also set the image and link URLs for editing
     const item = items[index];
@@ -441,7 +448,7 @@ const CreateList: React.FC<CreateListProps> = ({
       )}
 
       {addMode === 'custom' && (
-        <div>
+        <div onPaste={customImage.onPaste}>
           <div className="ls-form-field">
             <label className="ls-form-label" htmlFor="ls-form-custom-title">title</label>
             <input
@@ -456,14 +463,12 @@ const CreateList: React.FC<CreateListProps> = ({
           </div>
 
           <div className="ls-form-field">
-            <label className="ls-form-label" htmlFor="ls-form-custom-image">image url</label>
-            <input
+            <label className="ls-form-label" htmlFor="ls-form-custom-image">image</label>
+            <ListImageField
               id="ls-form-custom-image"
-              className="ls-form-input"
-              type="url"
               value={customImageUrl}
-              placeholder="optional"
-              onChange={(e) => setCustomImageUrl(e.target.value)}
+              onChange={setCustomImageUrl}
+              upload={customImage}
             />
           </div>
 
@@ -492,7 +497,7 @@ const CreateList: React.FC<CreateListProps> = ({
           </div>
 
           <div className="ls-form-actions">
-            <button type="button" className="ls-form-btn" onClick={handleAddCustomItem}>
+            <button type="button" className="ls-form-btn" onClick={handleAddCustomItem} disabled={imageUploading}>
               add entry
             </button>
           </div>
@@ -568,15 +573,15 @@ const CreateList: React.FC<CreateListProps> = ({
                         </div>
 
                         {editingItemIndex === index ? (
-                          <div className="ls-form-entry-edit">
+                          <div className="ls-form-entry-edit" onPaste={item.type === 'custom' ? editingImage.onPaste : undefined}>
                             {item.type === 'custom' && (
                               <>
-                                <input
-                                  className="ls-form-input"
-                                  type="url"
+                                <ListImageField
+                                  id={`ls-form-entry-image-${index}`}
                                   value={editingImageUrl}
-                                  placeholder="image url — empty to remove"
-                                  onChange={(e) => setEditingImageUrl(e.target.value)}
+                                  onChange={setEditingImageUrl}
+                                  upload={editingImage}
+                                  compact
                                 />
                                 <input
                                   className="ls-form-input"
@@ -595,7 +600,7 @@ const CreateList: React.FC<CreateListProps> = ({
                               onChange={setEditingText}
                             />
                             <div className="ls-form-actions">
-                              <button type="button" className="ls-form-btn" onClick={saveEditedText}>
+                              <button type="button" className="ls-form-btn" onClick={saveEditedText} disabled={imageUploading}>
                                 save entry
                               </button>
                               <button type="button" className="ls-form-quiet" onClick={cancelEditing}>
@@ -639,7 +644,7 @@ const CreateList: React.FC<CreateListProps> = ({
           type="button"
           className="ls-form-btn ls-form-btn--primary"
           onClick={handleSaveList}
-          disabled={loading || !listTitle.trim() || items.length === 0}
+          disabled={loading || imageUploading || !listTitle.trim() || items.length === 0}
         >
           {loading
             ? (editMode ? 'updating…' : 'saving…')

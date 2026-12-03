@@ -1,0 +1,173 @@
+/* An entry's picture, set like the slip around it: a square plate on the tint
+   beside a line of words and a field. Empty, the plate is a dashed hairline you
+   can click or drop onto; set, it prints the image the entry will carry. */
+
+.ls-img {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  max-width: 66ch;
+}
+
+.ls-img-plate {
+  position: relative;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: 6.5rem;
+  height: 6.5rem;
+  padding: 0;
+  border-radius: 0;
+  line-height: 0;
+}
+
+.ls-img--compact .ls-img-plate {
+  width: 4.5rem;
+  height: 4.5rem;
+}
+
+.ls-img-plate--empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  background: var(--colour4);
+  border: 1px dashed var(--ls-rule, #c9cee4);
+  font-family: var(--font2);
+  font-size: 0.66rem;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  color: var(--ls-mute, #8a90a8);
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.ls-img-plus {
+  font-size: 1.4rem;
+  font-weight: 300;
+}
+
+.ls-img--compact .ls-img-plus {
+  font-size: 1.1rem;
+}
+
+.ls-img-plate--empty:hover:not(:disabled),
+.ls-img-plate--empty:focus-visible,
+.ls-img.is-dragover .ls-img-plate--empty {
+  outline: none;
+  border-color: var(--ls-accent, var(--colour2));
+  border-style: solid;
+  color: var(--ls-accent, var(--colour2));
+}
+
+.ls-img.is-dragover .ls-img-plate--empty {
+  background: color-mix(in srgb, var(--ls-accent, var(--colour2)) 8%, var(--colour4));
+}
+
+.ls-img-plate--empty:disabled {
+  cursor: default;
+}
+
+.ls-img-busy {
+  animation: ls-img-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes ls-img-pulse {
+  50% { opacity: 0.35; }
+}
+
+.ls-img-plate--set {
+  border: 1px solid var(--ls-rule, #c9cee4);
+  background: var(--colour4);
+}
+
+.ls-img-plate--set img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ls-img-broken {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 0.4rem;
+  font-size: 0.6rem;
+  line-height: 1.3;
+  text-align: center;
+  color: var(--ls-mute, #8a90a8);
+}
+
+/* Sits on the image, so it keeps a fill — no hairline reads against a photo. */
+.ls-img-remove {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  background: var(--ls-accent, var(--colour2));
+  border: none;
+  border-radius: 0;
+  font-family: var(--font2);
+  font-size: 13px;
+  line-height: 1;
+  color: var(--colour4);
+  cursor: pointer;
+}
+
+.ls-img-remove:hover,
+.ls-img-remove:focus-visible {
+  outline: none;
+  background: var(--colour3);
+}
+
+.ls-img-side {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.ls-img-hint,
+.ls-img-status,
+.ls-img-note {
+  margin: 0;
+  font-size: 0.66rem;
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+  color: var(--ls-mute, #8a90a8);
+}
+
+.ls-img-status {
+  color: var(--ls-dim, #5566c9);
+}
+
+.ls-img-note {
+  color: #c0392b;
+}
+
+.ls-img-link {
+  padding: 0;
+  background: none;
+  border: none;
+  font: inherit;
+  letter-spacing: inherit;
+  color: var(--ls-accent, var(--colour2));
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.ls-img-link:hover,
+.ls-img-link:focus-visible {
+  outline: none;
+  color: var(--colour3);
+}
+
+.ls-img-link:disabled {
+  color: var(--ls-mute, #8a90a8);
+  cursor: default;
+}
