@@ -19,12 +19,13 @@ const tips: React.ComponentProps<typeof Tips>[] = [
   },
 ];
 
-/* Threads from the other two boards whose authors ticked them through to here.
+/* Threads from the other boards whose authors ticked them through to here.
    Reacting, replying and editing one of them here writes to the board it came
    from, so the thread reads the same either place. */
 const CROSS_POSTS: CrossPostSource[] = [
   { collection: 'news', orderField: 'lastActivityAt', label: 'news', href: '/news', postMaxWords: 1000 },
   { collection: 'filmClubMessages', orderField: 'lastActivityAt', label: 'film club', href: '/filmclubmessage' },
+  { collection: 'yas27Messages', orderField: 'lastActivityAt', label: 'yas27', href: '/yas27' },
 ];
 
 const MessageBoardPage: React.FC = () => {

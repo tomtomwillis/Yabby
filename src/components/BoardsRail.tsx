@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import BlockRange, { RAIL_CELL_PX, RAIL_MIN_BLOCKS } from './basic/BlockRange';
 
-export type BoardKey = 'general' | 'news' | 'filmclub';
+export type BoardKey = 'general' | 'news' | 'filmclub' | 'yas27';
 
 /* How big the board is drawn, anywhere on a continuous 0–1 range. The
    stylesheet states every length at full size and multiplies it by factors
@@ -36,6 +36,7 @@ const BOARDS: Board[] = [
   { key: 'general', label: 'general', href: '/messageboard' },
   { key: 'news', label: 'news', href: '/news' },
   { key: 'filmclub', label: 'film club', href: '/filmclubmessage' },
+  { key: 'yas27', label: 'yas27', href: '/yas27' },
 ];
 
 /** One line of the tree. A board is a page, so it is a link; the issues board's
@@ -50,7 +51,7 @@ export interface RailEntry {
 interface BoardsRailProps {
   /** Which entry is the one being read. */
   current: BoardKey | string;
-  /** What the tree lists. Defaults to the three conversation boards. */
+  /** What the tree lists. Defaults to the conversation boards. */
   entries?: RailEntry[];
   /** The word over the tree — what the entries are a set of. */
   heading?: string;

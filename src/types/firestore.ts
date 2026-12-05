@@ -74,6 +74,8 @@ export interface Message {
   pollVoterNames?: Record<number, string[]>;
   /** Set when the post came from another board. */
   sourceBoard?: CrossPostSource;
+  /** A YAS27 pitch: the post proposes an event for the symposium. */
+  isPitch?: boolean;
   /** Announcement posted under a bot identity. Admin-only to write, so it is
       the one marker on a post that a member cannot forge. */
   isBot?: boolean;

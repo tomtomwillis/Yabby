@@ -62,6 +62,7 @@ export function mapMessageDoc(docSnap: BoardDoc, uid: string | undefined, source
     pollMultiple: data.pollMultiple,
     pollVotes: data.pollVotes && typeof data.pollVotes === 'object' ? data.pollVotes : undefined,
     sourceBoard: source,
+    isPitch: !!data.pitch,
     isBot: data.isBot === true,
   };
 }

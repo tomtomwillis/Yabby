@@ -34,6 +34,7 @@ const FilmClub = lazy(() => import('./pages/FilmClub'));
 const FilmClubSubmit = lazy(() => import('./pages/FilmClubSubmit'));
 const FilmClubVote = lazy(() => import('./pages/FilmClubVote'));
 const FilmClubMessagePage = lazy(() => import('./pages/FilmClubMessagePage'));
+const Yas27Page = lazy(() => import('./pages/Yas27Page'));
 const MediaManager = lazy(() => import('./pages/MediaManager'));
 const TravelPage = lazy(() => import('./pages/TravelPage'));
 const CalendarPage = lazy(() => import('./pages/CalendarPage'));
@@ -98,6 +99,7 @@ function App() {
                     <Route path="/film-club-submit" element={<FilmClubSubmit />} />
                     <Route path="/film-club-vote" element={<FilmClubVote />} />
                     <Route path="/filmclubmessage" element={<FilmClubMessagePage />} />
+                    <Route path="/yas27" element={<Yas27Page />} />
                     <Route path="/test" element={<Test />} />
                     <Route path="/media" element={<MediaManager />} />
                     <Route path="/travel" element={<TravelPage />} />

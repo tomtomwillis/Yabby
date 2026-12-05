@@ -57,6 +57,7 @@ interface MessageBoardProps {
 }
 
 const NO_CROSS_POST_SOURCES: CrossPostSource[] = [];
+const PITCH_TAG = { label: 'YAS27 Submission', href: '/yas27' };
 
 const MessageBoard: React.FC<MessageBoardProps> = ({
   enableReactions = false,
@@ -183,7 +184,7 @@ const MessageBoard: React.FC<MessageBoardProps> = ({
             replyPreviewCount={canReply ? replyPreviewCount : 0}
             ledgerControls={ledger}
             postMaxWords={message.sourceBoard?.postMaxWords ?? postMaxWords}
-            sourceTag={message.sourceBoard && { label: message.sourceBoard.label, href: message.sourceBoard.href }}
+            sourceTag={message.sourceBoard ? { label: message.sourceBoard.label, href: message.sourceBoard.href } : message.isPitch ? PITCH_TAG : undefined}
             onEdit={(newText: string) => handleEditMessage(message, newText)}
             onDelete={() => handleDeleteMessage(message)}
             onEditReply={(replyId: string, newText: string) => handleEditReply(message, replyId, newText)}

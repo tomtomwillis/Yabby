@@ -62,7 +62,7 @@ import {
   trackedWriteBatch,
 } from '../utils/firestoreMetrics';
 
-import { auth } from '../firebaseConfig';
+import { auth, usingEmulators } from '../firebaseConfig';
 import { createShadowQueue } from './shadowQueue';
 
 const DATA_API_URL = import.meta.env.VITE_DATA_API_URL || '/api/data';
@@ -249,6 +249,9 @@ if (typeof window !== 'undefined') {
  * an ordinary write costs no extra round trip.
  */
 function post(build: () => Record<string, unknown>): void {
+  // Emulator writes are not real ones: reporting them would copy test data
+  // into the production shadow.
+  if (usingEmulators) return;
   try {
     outbox.enqueue(JSON.stringify(build()));
   } catch {

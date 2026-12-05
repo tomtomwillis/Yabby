@@ -33,6 +33,14 @@
       ]
     },
     {
+      "collectionGroup": "yas27Messages",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "showOnMain", "order": "ASCENDING" },
+        { "fieldPath": "lastActivityAt", "order": "DESCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "news",
       "queryScope": "COLLECTION",
       "fields": [

@@ -1,0 +1,312 @@
+.yas-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  /* Over the fixed bottom bar (1002) and the burger, under the hover cards
+     (1500) a link inside a dialog can open. */
+  z-index: 1100;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 4vh 1rem;
+  overflow-y: auto;
+  background: rgba(17, 17, 17, 0.45);
+}
+
+.yas-dialog {
+  width: 100%;
+  max-width: 34rem;
+  padding: 1.1rem 1.2rem 1.2rem;
+  border: 1px solid #111;
+  background: #fff;
+  color: var(--colour5);
+  font-family: var(--font2);
+  font-size: 0.85rem;
+}
+
+.yas-dialog.is-wide {
+  max-width: 44rem;
+}
+
+.yas-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid #111;
+}
+
+.yas-dialog-head h2 {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin: 0;
+  font-family: var(--font4);
+  font-size: 1.15rem;
+}
+
+.yas-dialog-slot {
+  font-family: var(--font2);
+  font-size: 0.78rem;
+  font-weight: normal;
+  color: #5566c9;
+}
+
+.yas-dialog-close {
+  padding: 0 0.3rem;
+  border: 0;
+  background: none;
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+  color: inherit;
+}
+
+.yas-dialog-tabs {
+  display: flex;
+  gap: 1rem;
+  margin-top: 0.6rem;
+}
+
+.yas-dialog-tabs button {
+  padding: 0.2rem 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  font: inherit;
+  color: #8a90a8;
+  cursor: pointer;
+}
+
+.yas-dialog-tabs button[aria-selected='true'] {
+  border-bottom-color: #111;
+  color: #111;
+}
+
+.yas-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.yas-form > label,
+.yas-form-row > label {
+  margin-top: 0.55rem;
+  font-weight: bold;
+}
+
+.yas-form-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-template-rows: auto auto;
+  column-gap: 0.6rem;
+  row-gap: 0.35rem;
+}
+
+.yas-form input,
+.yas-form select,
+.yas-form-textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid #c9cee4;
+  border-radius: 0;
+  background: #fff;
+  font: inherit;
+  color: inherit;
+}
+
+.yas-form input:focus,
+.yas-form select:focus,
+.yas-form-textarea:focus {
+  outline: none;
+  border-color: #111;
+}
+
+.yas-form-textarea {
+  min-height: 9rem;
+  resize: vertical;
+  font-family: var(--font4);
+  line-height: 1.5;
+}
+
+.yas-form-optional,
+.yas-form-count {
+  font-weight: normal;
+  color: #8a90a8;
+}
+
+.yas-form-note {
+  margin: 0.4rem 0 0;
+  color: #5566c9;
+  line-height: 1.45;
+}
+
+.yas-form-note.is-warn,
+.yas-form-count.is-warn {
+  color: #c62828;
+}
+
+.yas-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  margin-top: 0.9rem;
+}
+
+.yas-btn {
+  padding: 0.45rem 0.9rem;
+  border: 1px solid #111;
+  border-radius: 0;
+  background: #fff;
+  font: inherit;
+  color: #111;
+  cursor: pointer;
+}
+
+.yas-btn.is-primary {
+  background: #f5e93a;
+}
+
+.yas-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.yas-hosts-chosen,
+.yas-hosts-suggest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.yas-hosts-chosen {
+  margin-bottom: 0.35rem;
+}
+
+.yas-hosts-chosen li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0.4rem;
+  border: 1px solid #111;
+  background: #f5e93a;
+  color: #111;
+}
+
+.yas-hosts-chosen button,
+.yas-hosts-suggest button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.yas-hosts-suggest {
+  margin-top: 0.35rem;
+}
+
+.yas-hosts-suggest button {
+  padding: 0.15rem 0.4rem;
+  border: 1px solid #c9cee4;
+  color: var(--colour2);
+}
+
+.yas-hosts-suggest button:hover {
+  border-color: #111;
+}
+
+@media (max-width: 520px) {
+  .yas-form-row {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-flow: row;
+    grid-template-rows: none;
+  }
+}
+
+/* Event popup */
+.yas-event-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding-top: 0.8rem;
+}
+
+.yas-event-info p {
+  margin: 0;
+}
+
+.yas-event-info a {
+  color: var(--colour2);
+}
+
+.yas-event-description {
+  font-family: var(--font4);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Admin panel */
+.yas-admin-top {
+  padding: 0.8rem 0 0.2rem;
+}
+
+.yas-admin-heading {
+  margin: 1rem 0 0.3rem;
+  padding-bottom: 0.3rem;
+  border-bottom: 1px solid #c9cee4;
+  font-family: var(--font4);
+  font-size: 1rem;
+  font-weight: normal;
+}
+
+.yas-admin-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.yas-admin-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px dotted #dfe3f0;
+}
+
+.yas-admin-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.yas-admin-title {
+  font-weight: bold;
+  overflow-wrap: anywhere;
+}
+
+.yas-admin-meta {
+  font-size: 0.75rem;
+  color: #5566c9;
+}
+
+.yas-admin-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 0.4rem;
+}
+
+.yas-admin-list .yas-btn {
+  flex-shrink: 0;
+  padding: 0.3rem 0.6rem;
+  font-size: 0.78rem;
+}

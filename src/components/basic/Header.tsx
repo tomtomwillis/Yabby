@@ -138,6 +138,7 @@ const Header: React.FC<HeaderProps> = ({ title, subtitle, belowTitle }) => {
       {/* Mobile Navigation Menu */}
       <div className={`mobile-nav ${isMobileMenuOpen ? 'active' : ''}`}>
         <Link to="/" onClick={closeMobileMenu}>🏠 Home</Link>
+        <Link to="/yas27" onClick={closeMobileMenu}>⭐️ YAS27</Link>
         {navGroups.map(group => (
           <React.Fragment key={group.name}>
             <span className="mobile-nav-group-header">{group.name}</span>

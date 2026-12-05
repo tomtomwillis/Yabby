@@ -1,8 +1,9 @@
 /**
- * Board reads and writes, for the four boards in the boards area: messages,
- * filmClubMessages, news and issues. Reads go to the API when the flag says
- * boards read from SQLite, and to Firestore otherwise or on fallback. Writes go
- * to the API only: the rules refuse a browser's write to a board.
+ * Board reads and writes, for the boards in the boards area: messages,
+ * filmClubMessages, yas27Messages, news and issues. Reads go to the API when the
+ * flag says boards read from SQLite, and to Firestore otherwise or on fallback;
+ * yas27Messages lives in SQLite only and always reads the API. Writes go to the
+ * API only: the rules refuse a browser's write to a board.
  *
  * The API routes are backend_server/routes/areas/boards.js. Each read pair
  * below must return the same documents in the same order
@@ -30,10 +31,17 @@ import { docsFromSnapshot, docsFromWire, fromWire, type AreaDoc } from '../wire'
 
 const AREA = 'boards';
 
-export type Board = 'messages' | 'filmClubMessages' | 'news' | 'issues';
+export type Board = 'messages' | 'filmClubMessages' | 'yas27Messages' | 'news' | 'issues';
 export type IssueStatus = 'inprogress' | 'complete';
 
 const path = (board: Board, ...rest: string[]) => `/boards/${board}/${rest.map(encodeURIComponent).join('/')}`;
+/** Boards that live in SQLite only: no Firestore copy to fall back to. */
+const SQLITE_ONLY: Board[] = ['yas27Messages'];
+
+/** readArea, except that a SQLite-only board reads the API whatever the flag says. */
+function read<T>(board: Board, fromApi: () => Promise<T>, fromFirestore: () => Promise<T>): Promise<T> {
+  return SQLITE_ONLY.includes(board) ? fromApi() : readArea(AREA, fromApi, fromFirestore);
+}
 
 // ---------------------------------------------------------------------------
 // Reads. Every board's rule: allow read: if isSignedIn().
@@ -66,8 +74,8 @@ export interface BoardPage {
  *  without the field, on both sides. */
 export function boardPage(board: Board, page: PageQuery): Promise<BoardPage> {
   const field = page.orderField ?? 'lastActivityAt';
-  return readArea(
-    AREA,
+  return read(
+    board,
     async () => {
       const params = new URLSearchParams();
       if (page.status) params.set('status', page.status);
@@ -112,8 +120,8 @@ export function boardPage(board: Board, page: PageQuery): Promise<BoardPage> {
 
 /** One post, whether or not it has lastActivityAt, or null. */
 export function getPost(board: Board, postId: string): Promise<AreaDoc | null> {
-  return readArea(
-    AREA,
+  return read(
+    board,
     async () => {
       try {
         const body = await apiRequest<{ doc: { id: string; data: unknown } }>('GET', path(board, 'posts', postId));
@@ -132,8 +140,8 @@ export function getPost(board: Board, postId: string): Promise<AreaDoc | null> {
 
 /** A post's whole thread, oldest first. */
 export function getReplies(board: Board, postId: string): Promise<AreaDoc[]> {
-  return readArea(
-    AREA,
+  return read(
+    board,
     async () => docsFromWire(await apiRequest('GET', path(board, 'posts', postId, 'replies'))),
     async () =>
       docsFromSnapshot(await trackedGetDocsFromServer(query(collection(db, board, postId, 'replies'), orderBy('timestamp', 'asc')))),
@@ -145,8 +153,8 @@ export function getReplies(board: Board, postId: string): Promise<AreaDoc[]> {
  *  left out rather than failing the rest. */
 export function replyPreviews(board: Board, postIds: string[], count: number): Promise<{ id: string; docs: AreaDoc[] }[]> {
   if (postIds.length === 0) return Promise.resolve([]);
-  return readArea(
-    AREA,
+  return read(
+    board,
     async () => {
       const body = await apiRequest<{ previews: { id: string; docs: unknown[] }[] }>(
         'GET',
@@ -173,6 +181,13 @@ export function replyPreviews(board: Board, postIds: string[], count: number): P
   );
 }
 
+/** Every YAS27 pitch, by title: the posts carrying a pitch, which orderBy on
+ *  one of its fields picks out without an index of its own. Admin only in
+ *  practice — it is read when an admin places an event on the timetable. */
+export async function listPitches(): Promise<AreaDoc[]> {
+  return docsFromWire(await apiRequest('GET', path('yas27Messages', 'pitches')));
+}
+
 /** Issues still in progress, for the admin's nav badge. Counts issues without
  *  lastActivityAt too: there is no orderBy. */
 export function openIssueCount(): Promise<number> {
@@ -193,8 +208,24 @@ export interface NewPost {
   text: string;
   imageId?: string;
   poll?: { question: string; options: string[]; multiple: boolean };
-  /** Film club and news: also list the post on the message board. */
+  /** Film club, YAS27 and news: also list the post on the message board. */
   showOnMain?: boolean;
+  /** YAS27 only: the event this post proposes. */
+  pitch?: Pitch;
+}
+
+export type PitchRoom = 'main' | 'function';
+
+/** A YAS27 pitch. start ('HH:MM') and room are preferences, 'any' when the
+ *  member does not mind and 'both' for the two rooms together; hosts are the
+ *  uids of the members running it. */
+export interface Pitch {
+  title: string;
+  start: string;
+  room: PitchRoom | 'both' | 'any';
+  minutes: number;
+  hosts: string[];
+  docUrl?: string;
 }
 
 /** Post to a board. Returns the post as stored. The server moves the poster's
@@ -208,6 +239,7 @@ export async function createPost(board: Board, input: NewPost): Promise<AreaDoc>
     chosen.pollMultiple = input.poll.multiple;
   }
   if (input.showOnMain) chosen.showOnMain = true;
+  if (input.pitch) chosen.pitch = { ...input.pitch, hosts: [...input.pitch.hosts] };
 
   return writeArea(AREA, async () => {
     const body = await apiRequest<{ id: string; data: unknown }>('POST', path(board, 'posts'), { body: chosen });

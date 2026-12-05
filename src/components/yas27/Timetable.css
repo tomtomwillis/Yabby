@@ -1,0 +1,148 @@
+/* The day as a ledger: hairlines on the half hour, a dotted one on the
+   quarter, nothing rounded — the same vocabulary as the boards. */
+.yas-tt {
+  --yas-rule: #c9cee4;
+  --yas-rule-soft: #dfe3f0;
+  display: grid;
+  grid-template-columns: 4.2rem minmax(0, 1fr) minmax(0, 1fr);
+  grid-auto-rows: minmax(1.35rem, auto);
+  border-top: 1px solid var(--colour5);
+  font-family: var(--font2);
+  font-size: 0.8rem;
+  color: var(--colour5);
+}
+
+.yas-tt-head {
+  grid-row: 1;
+  padding: 0.5rem 0.6rem;
+  border-bottom: 1px solid var(--colour5);
+  border-left: 1px solid var(--yas-rule);
+  font-weight: bold;
+  text-transform: lowercase;
+}
+
+.yas-tt-head--time {
+  grid-column: 1;
+  border-left: 0;
+  color: #8a90a8;
+  font-weight: normal;
+}
+
+.yas-tt-time {
+  grid-column: 1;
+  padding: 0.2rem 0.6rem 0 0;
+  border-top: 1px solid var(--yas-rule);
+  color: #5566c9;
+}
+
+/* The close of the day, across every column. */
+.yas-tt-end {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 0.6rem;
+  padding: 0.45rem 0.6rem;
+  background: #111;
+  color: #f5e93a;
+  font-weight: bold;
+  text-transform: lowercase;
+}
+
+.yas-tt-free {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0 0.6rem;
+  border: 0;
+  border-top: 1px solid var(--yas-rule);
+  border-left: 1px solid var(--yas-rule);
+  border-radius: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.yas-tt-free.is-quarter {
+  border-top: 1px dotted var(--yas-rule-soft);
+}
+
+.yas-tt-free-hint {
+  opacity: 0;
+  color: var(--colour2);
+}
+
+.yas-tt-free:hover,
+.yas-tt-free:focus-visible {
+  background: #f5e93a;
+  outline: none;
+}
+
+.yas-tt-free:hover .yas-tt-free-hint,
+.yas-tt-free:focus-visible .yas-tt-free-hint {
+  opacity: 1;
+  color: #111;
+}
+
+.yas-tt-free:disabled {
+  cursor: default;
+}
+
+.yas-tt-event {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.35rem 0.6rem;
+  border: 0;
+  border-top: 1px solid var(--colour5);
+  border-left: 3px solid #111;
+  border-radius: 0;
+  background: #f5e93a;
+  font: inherit;
+  color: #111;
+  text-align: left;
+  cursor: pointer;
+}
+
+.yas-tt-event.is-both {
+  align-items: center;
+  text-align: center;
+  border-left: 0;
+  border-top: 3px solid #111;
+}
+
+.yas-tt-event:hover,
+.yas-tt-event:focus-visible {
+  background: #fbf6b0;
+  outline: none;
+}
+
+.yas-tt-event-time {
+  font-size: 0.72rem;
+}
+
+.yas-tt-event-title {
+  font-family: var(--font4);
+  font-size: 0.9rem;
+  font-weight: bold;
+  overflow-wrap: anywhere;
+}
+
+.yas-tt-event-hosts {
+  font-size: 0.72rem;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+  .yas-tt {
+    grid-template-columns: 3.2rem minmax(0, 1fr) minmax(0, 1fr);
+    font-size: 0.72rem;
+  }
+
+  .yas-tt-free-hint {
+    display: none;
+  }
+}

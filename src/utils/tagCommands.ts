@@ -42,6 +42,7 @@ export const INSTANT_COMMANDS: Record<string, { label: string; path: string }> =
   stickers: { label: 'Stickers', path: '/stickers' },
   wiki: { label: 'Wiki', path: '/wiki' },
   issues: { label: 'Issues', path: '/issues' },
+  yas27: { label: 'YAS27', path: '/yas27' },
 };
 
 /** Longest stretch after an @ or / that still counts as a search. */
