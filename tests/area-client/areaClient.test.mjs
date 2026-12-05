@@ -102,7 +102,7 @@ test('counts survive a failed post', async () => {
 
 test('junk in storage is ignored, never posted', async () => {
   const { client, storage, posted } = harness();
-  storage.setItem('yabby.dataFallbacks', JSON.stringify({ 'roles|timeout': 4, 'stickers|timeout': 'lots' }));
+  storage.setItem('yabby.dataFallbacks', JSON.stringify({ 'wiki|timeout': 4, 'stickers|timeout': 'lots' }));
   await client.flushFallbacks();
   assert.deepStrictEqual(posted, []);
   storage.setItem('yabby.dataFallbacks', 'not json');

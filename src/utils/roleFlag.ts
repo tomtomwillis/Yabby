@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react';
-import { doc } from 'firebase/firestore';
 import { onAuthStateChanged } from 'firebase/auth';
-import { db, auth } from '../firebaseConfig';
-import { trackedGetDoc } from './firestoreMetrics';
+import { auth } from '../firebaseConfig';
+import { readRole, type Role } from '../api/areas/roles';
 
 const ROLE_CACHE_TTL = 30 * 60 * 1000; // 30 minutes
 
@@ -11,8 +10,8 @@ const cache = new Map<string, { granted: boolean; timestamp: number }>();
     and the home index, so without this every shell mount pays twice. */
 const inFlight = new Map<string, Promise<boolean>>();
 
-async function hasRole(collectionName: string, uid: string): Promise<boolean> {
-  const key = `${collectionName}:${uid}`;
+async function hasRole(role: Role, uid: string): Promise<boolean> {
+  const key = `${role}:${uid}`;
   const cached = cache.get(key);
   if (cached && Date.now() - cached.timestamp < ROLE_CACHE_TTL) return cached.granted;
 
@@ -21,12 +20,15 @@ async function hasRole(collectionName: string, uid: string): Promise<boolean> {
 
   const promise = (async () => {
     try {
-      const snap = await trackedGetDoc(doc(db, collectionName, uid));
-      const granted = snap.exists();
-      cache.set(key, { granted, timestamp: Date.now() });
-      return granted;
+      const known = await readRole(uid, role);
+      const timestamp = Date.now();
+      // The API answers every role at once; keep them all.
+      for (const [name, granted] of Object.entries(known)) {
+        cache.set(`${name}:${uid}`, { granted: granted === true, timestamp });
+      }
+      return known[role] === true;
     } catch (error) {
-      console.error(`Error checking ${collectionName} status:`, error);
+      console.error(`Error checking ${role} status:`, error);
       return false;
     } finally {
       inFlight.delete(key);
@@ -37,10 +39,9 @@ async function hasRole(collectionName: string, uid: string): Promise<boolean> {
   return promise;
 }
 
-/** Membership of a role collection whose documents are keyed by uid, where
- *  existence is the grant. Cached across component instances and deduplicated
- *  across simultaneous mounts. */
-export function useRoleFlag(collectionName: string): { granted: boolean; loading: boolean } {
+/** Whether the signed-in member holds `role`. Cached across component
+ *  instances and deduplicated across simultaneous mounts. */
+export function useRoleFlag(role: Role): { granted: boolean; loading: boolean } {
   const [granted, setGranted] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -54,7 +55,7 @@ export function useRoleFlag(collectionName: string): { granted: boolean; loading
         }
         return;
       }
-      const result = await hasRole(collectionName, user.uid);
+      const result = await hasRole(role, user.uid);
       if (cancelled) return;
       setGranted(result);
       setLoading(false);
@@ -64,7 +65,7 @@ export function useRoleFlag(collectionName: string): { granted: boolean; loading
       cancelled = true;
       unsubscribe();
     };
-  }, [collectionName]);
+  }, [role]);
 
   return { granted, loading };
 }
