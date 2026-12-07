@@ -6,6 +6,7 @@ import UsernameLink from '../basic/UsernameLink';
 import Dialog from './Dialog';
 import type { EventDraft } from './EventEditor';
 import {
+  LUNCH_START,
   ROOMS,
   START_TIMES,
   firstFit,
@@ -16,6 +17,8 @@ import {
   saveTimetable,
   timeRange,
   toMinutes,
+  toTime,
+  type EveningItem,
   type TimetableEvent,
 } from './timetableData';
 
@@ -28,6 +31,9 @@ interface PitchRow {
 
 interface AdminPanelProps {
   events: TimetableEvent[];
+  evening: EveningItem[];
+  lunch: EveningItem;
+  onEditEvening: (item: EveningItem) => void;
   onClose: () => void;
   onEdit: (draft: EventDraft, note?: string) => void;
   onRemove: (event: TimetableEvent) => void;
@@ -41,7 +47,7 @@ interface AdminPanelProps {
  *  places a pitch as it was asked for; edit opens the editor filled from it
  *  first. Nothing is written to the pitch itself, so whether it is on the day
  *  is read off the timetable. */
-const AdminPanel: React.FC<AdminPanelProps> = ({ events, onClose, onEdit, onRemove, onAccepted, onDeleted }) => {
+const AdminPanel: React.FC<AdminPanelProps> = ({ events, evening, lunch, onEditEvening, onClose, onEdit, onRemove, onAccepted, onDeleted }) => {
   const [pitches, setPitches] = useState<PitchRow[] | null>(null);
   const [members, setMembers] = useState<Named[]>([]);
   const [failed, setFailed] = useState('');
@@ -223,6 +229,30 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ events, onClose, onEdit, onRemo
             ))}
           </ul>
         )}
+
+        <h3 className="yas-admin-heading">Lunch & after the day</h3>
+        <ul className="yas-admin-list">
+          <li>
+            <div className="yas-admin-item">
+              <span className="yas-admin-title">{lunch.title}</span>
+              <span className="yas-admin-meta">
+                {toTime(LUNCH_START)} · {lunch.place || 'no location'}{lunch.placeUrl ? ' (linked)' : ''}
+              </span>
+            </div>
+            <button type="button" className="yas-btn" onClick={() => onEditEvening(lunch)}>edit</button>
+          </li>
+          {evening.map((item) => (
+            <li key={item.id}>
+              <div className="yas-admin-item">
+                <span className="yas-admin-title">{item.title}</span>
+                <span className="yas-admin-meta">
+                  {item.time || 'time TBC'} · {item.place || 'no location'}{item.placeUrl ? ' (linked)' : ''}
+                </span>
+              </div>
+              <button type="button" className="yas-btn" onClick={() => onEditEvening(item)}>edit</button>
+            </li>
+          ))}
+        </ul>
       </div>
     </Dialog>
   );

@@ -12,6 +12,8 @@ export const DAY_END = 16 * 60;
 export const QUARTER = 15;
 export const QUARTERS = (DAY_END - DAY_START) / QUARTER;
 export const MAX_MINUTES = 120;
+/** Lunch is drawn over both rooms; it does not stop anything being placed. */
+export const LUNCH_START = 13 * 60 + 30;
 
 export const ROOMS: { id: PitchRoom; label: string }[] = [
   { id: 'main', label: 'Main room' },
@@ -48,6 +50,28 @@ export interface TimetableEvent {
   /** The pitch it came from, when it came from one. */
   postId?: string;
 }
+
+/** What follows the day, each part somewhere else in town. */
+export interface EveningItem {
+  id: string;
+  title: string;
+  /** Free text, since some times are still to be fixed. */
+  time?: string;
+  description?: string;
+  place?: string;
+  /** A link to the place, a map or its own site. */
+  placeUrl?: string;
+}
+
+/** Shown until an admin first saves lunch. */
+export const DEFAULT_LUNCH: EveningItem = { id: 'lunch', title: 'Lunch' };
+
+/** Shown until an admin first saves the evening. */
+export const DEFAULT_EVENING: EveningItem[] = [
+  { id: 'radio', title: 'Community Radio Broadcast' },
+  { id: 'meal', title: 'Group Meal/Pub' },
+  { id: 'erp', title: 'Events Research Programme', time: '23:00', place: 'Exit' },
+];
 
 export const MAX_DESCRIPTION_WORDS = 400;
 export const MAX_DESCRIPTION_CHARS = 4000;
@@ -144,11 +168,59 @@ function parseEvents(raw: unknown): TimetableEvent[] {
   }));
 }
 
+const isItem = (e: unknown): e is EveningItem =>
+  !!e && typeof (e as EveningItem).id === 'string' && typeof (e as EveningItem).title === 'string';
+
+function parseItem(e: EveningItem): EveningItem {
+  const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
+  return {
+    id: e.id,
+    title: e.title,
+    time: text(e.time),
+    description: text(e.description),
+    place: text(e.place),
+    placeUrl: text(e.placeUrl),
+  };
+}
+
+function parseEvening(raw: unknown): EveningItem[] {
+  if (!Array.isArray(raw)) return DEFAULT_EVENING;
+  return raw.filter(isItem).map(parseItem);
+}
+
+/** Only what is set, since the API refuses empty fields. */
+function cleanItem(item: EveningItem): Record<string, string> {
+  const out: Record<string, string> = { id: item.id, title: item.title };
+  for (const key of ['time', 'description', 'place', 'placeUrl'] as const) {
+    if (item[key]) out[key] = item[key] as string;
+  }
+  return out;
+}
+
 const TIMETABLE = '/yas27/timetable';
 
+/** The day, its lunch and the evening after it, in one request. */
+export async function loadDay(): Promise<{ events: TimetableEvent[]; evening: EveningItem[]; lunch: EveningItem }> {
+  const body = await apiRequest<{ events: unknown; evening: unknown; lunch: unknown }>('GET', TIMETABLE);
+  return {
+    events: parseEvents(body.events),
+    evening: parseEvening(body.evening),
+    lunch: isItem(body.lunch) ? parseItem(body.lunch) : DEFAULT_LUNCH,
+  };
+}
+
 export async function loadTimetable(): Promise<TimetableEvent[]> {
-  const body = await apiRequest<{ events: unknown }>('GET', TIMETABLE);
-  return parseEvents(body.events);
+  return (await loadDay()).events;
+}
+
+/** Admin only. Writes the whole evening; the day is kept as stored. */
+export async function saveEvening(items: EveningItem[]): Promise<void> {
+  await apiRequest('PUT', `${TIMETABLE}/evening`, { body: { evening: items.map(cleanItem) } });
+}
+
+/** Admin only. Writes lunch; the rest is kept as stored. */
+export async function saveLunch(item: EveningItem): Promise<void> {
+  await apiRequest('PUT', `${TIMETABLE}/lunch`, { body: { lunch: cleanItem(item) } });
 }
 
 /** Admin only. Writes the whole day: the caller reads it fresh first, so two

@@ -8,7 +8,21 @@ import EventPopup from '../components/yas27/EventPopup';
 import AdminPanel from '../components/yas27/AdminPanel';
 import Dialog from '../components/yas27/Dialog';
 import EventEditor, { type EventDraft } from '../components/yas27/EventEditor';
-import { loadTimetable, saveTimetable, type TimetableEvent } from '../components/yas27/timetableData';
+import EveningPopup from '../components/yas27/EveningPopup';
+import EveningEditor from '../components/yas27/EveningEditor';
+import {
+  DEFAULT_EVENING,
+  DEFAULT_LUNCH,
+  LUNCH_START,
+  loadDay,
+  loadTimetable,
+  saveEvening,
+  saveLunch,
+  saveTimetable,
+  toTime,
+  type EveningItem,
+  type TimetableEvent,
+} from '../components/yas27/timetableData';
 import type { PitchRoom } from '../api/areas/boards';
 import { useAdmin } from '../utils/useAdmin';
 import './MessageBoardPage.css';
@@ -25,6 +39,8 @@ const MAPS_URL = 'https://www.google.com/maps/search/?api=1&query=Adrian%27s+Bar
 const Yas27Page: React.FC = () => {
   const { isAdmin } = useAdmin();
   const [events, setEvents] = useState<TimetableEvent[]>([]);
+  const [evening, setEvening] = useState<EveningItem[]>(DEFAULT_EVENING);
+  const [lunch, setLunch] = useState<EveningItem>(DEFAULT_LUNCH);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [slot, setSlot] = useState<{ start: string; room: PitchRoom | 'any' } | null>(null);
@@ -40,6 +56,8 @@ const Yas27Page: React.FC = () => {
   const [adminOpen, setAdminOpen] = useState(false);
   const [draft, setDraft] = useState<EventDraft | null>(null);
   const [draftNote, setDraftNote] = useState('');
+  const [selectedEvening, setSelectedEvening] = useState<EveningItem | null>(null);
+  const [eveningDraft, setEveningDraft] = useState<EveningItem | null>(null);
 
   // Covers links that change the tab as well as the tab buttons.
   useEffect(() => {
@@ -52,8 +70,13 @@ const Yas27Page: React.FC = () => {
 
   useEffect(() => {
     let live = true;
-    loadTimetable()
-      .then((loaded) => live && setEvents(loaded))
+    loadDay()
+      .then((loaded) => {
+        if (!live) return;
+        setEvents(loaded.events);
+        setEvening(loaded.evening);
+        setLunch(loaded.lunch);
+      })
       .catch((err) => {
         console.error('Loading the timetable failed:', err);
         if (live) setLoadError(true);
@@ -68,10 +91,29 @@ const Yas27Page: React.FC = () => {
   const closePopup = useCallback(() => setSelected(null), []);
   const closeAdmin = useCallback(() => setAdminOpen(false), []);
   const closeEditor = useCallback(() => setDraft(null), []);
+  const closeEveningPopup = useCallback(() => setSelectedEvening(null), []);
+  const closeEveningEditor = useCallback(() => setEveningDraft(null), []);
   const openEditor = useCallback((next: EventDraft, note = '') => {
     setDraftNote(note);
     setDraft(next);
   }, []);
+
+  /** Lunch is written alone. A part of the evening is merged into the
+   *  evening read fresh, so another admin's change to a different part is kept. */
+  const saveEveningItem = async (item: EveningItem) => {
+    if (item.id === lunch.id) {
+      await saveLunch(item);
+      setLunch(item);
+    } else {
+      const fresh = (await loadDay()).evening;
+      const next = fresh.some((x) => x.id === item.id)
+        ? fresh.map((x) => (x.id === item.id ? item : x))
+        : [...fresh, item];
+      await saveEvening(next);
+      setEvening(next);
+    }
+    setEveningDraft(null);
+  };
 
   const removeEvent = async (event: TimetableEvent) => {
     if (!window.confirm(`Take "${event.title}" off the timetable?`)) return;
@@ -197,6 +239,12 @@ const Yas27Page: React.FC = () => {
             setSelected(event);
             window.umami?.track('yas27-event-open');
           }}
+          evening={evening}
+          lunch={lunch}
+          onSelectEvening={(item) => {
+            setSelectedEvening(item);
+            window.umami?.track('yas27-evening-open', { item: item.id });
+          }}
         />
         {isAdmin && (
           <div className="yas-admin-bar">
@@ -277,9 +325,39 @@ const Yas27Page: React.FC = () => {
         />
       )}
 
-      {adminOpen && !draft && (
+      {selectedEvening && (
+        <EveningPopup
+          item={selectedEvening}
+          time={selectedEvening.id === lunch.id ? toTime(LUNCH_START) : undefined}
+          onClose={closeEveningPopup}
+          onEdit={isAdmin ? () => {
+            setEveningDraft(selectedEvening);
+            setSelectedEvening(null);
+          } : undefined}
+        />
+      )}
+
+      {eveningDraft && (
+        <Dialog
+          title={eveningDraft.id === lunch.id ? 'Edit lunch' : 'Edit the evening'}
+          subtitle={eveningDraft.title}
+          onClose={closeEveningEditor}
+        >
+          <EveningEditor
+            item={eveningDraft}
+            showTime={eveningDraft.id !== lunch.id}
+            save={saveEveningItem}
+            onCancel={closeEveningEditor}
+          />
+        </Dialog>
+      )}
+
+      {adminOpen && !draft && !eveningDraft && (
         <AdminPanel
           events={events}
+          evening={evening}
+          lunch={lunch}
+          onEditEvening={setEveningDraft}
           onClose={closeAdmin}
           onEdit={openEditor}
           onRemove={(event) => void removeEvent(event)}

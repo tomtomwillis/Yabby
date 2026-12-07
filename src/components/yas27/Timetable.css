@@ -47,6 +47,79 @@
   text-transform: lowercase;
 }
 
+/* Lunch crosses every column, over any event running through it. */
+.yas-tt-lunch {
+  grid-column: 1 / -1;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  padding: 0.2rem 0.6rem;
+  border-top: 1px solid var(--colour5);
+  border-bottom: 1px solid var(--colour5);
+  margin: 0;
+  border-left: 0;
+  border-right: 0;
+  border-radius: 0;
+  background: #111;
+  font: inherit;
+  color: #f5e93a;
+  font-weight: bold;
+  text-transform: lowercase;
+  cursor: pointer;
+}
+
+.yas-tt-lunch:hover,
+.yas-tt-lunch:focus-visible {
+  background: #333;
+  outline: none;
+}
+
+/* After the close: each part of the evening, across every column. */
+.yas-tt-evening {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 4.2rem minmax(0, 1fr);
+  align-items: baseline;
+  margin: 0;
+  padding: 0.45rem 0;
+  border: 0;
+  border-bottom: 1px solid var(--yas-rule);
+  border-radius: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.yas-tt-evening:hover,
+.yas-tt-evening:focus-visible {
+  background: #f5e93a;
+  color: #111;
+  outline: none;
+}
+
+.yas-tt-evening-time {
+  padding-left: 0.6rem;
+  color: #5566c9;
+}
+
+.yas-tt-evening-title {
+  padding: 0 0.6rem;
+  font-family: var(--font4);
+  font-size: 0.9rem;
+  font-weight: bold;
+  overflow-wrap: anywhere;
+}
+
+.yas-tt-evening-place {
+  font-family: var(--font2);
+  font-size: 0.8rem;
+  font-weight: normal;
+}
+
 .yas-tt-free {
   display: flex;
   align-items: center;
@@ -120,6 +193,13 @@
   outline: none;
 }
 
+/* An event running through lunch keeps its words above the band. */
+.yas-tt-event > span {
+  position: relative;
+  z-index: 2;
+  background: inherit;
+}
+
 .yas-tt-event-time {
   font-size: 0.72rem;
 }
@@ -140,6 +220,10 @@
   .yas-tt {
     grid-template-columns: 3.2rem minmax(0, 1fr) minmax(0, 1fr);
     font-size: 0.72rem;
+  }
+
+  .yas-tt-evening {
+    grid-template-columns: 3.2rem minmax(0, 1fr);
   }
 
   .yas-tt-free-hint {

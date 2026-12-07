@@ -3,6 +3,7 @@ import type { PitchRoom } from '../../api/areas/boards';
 import {
   DAY_END,
   DAY_START,
+  LUNCH_START,
   QUARTER,
   QUARTERS,
   ROOMS,
@@ -11,6 +12,7 @@ import {
   timeRange,
   toMinutes,
   toTime,
+  type EveningItem,
   type TimetableEvent,
 } from './timetableData';
 import './Timetable.css';
@@ -22,13 +24,23 @@ interface TimetableProps {
   onPick: (start: string, room: PitchRoom) => void;
   /** An event was clicked, to show what it is. */
   onSelect: (event: TimetableEvent) => void;
+  /** What follows the day, drawn under its close. */
+  evening: EveningItem[];
+  /** Lunch and each part of the evening open the same kind of popup. */
+  onSelectEvening: (item: EveningItem) => void;
+  lunch: EveningItem;
 }
 
 /* Rows are labelled every half hour, but the grid underneath runs in quarter
    hours, since a pitch may be any multiple of fifteen minutes long. Each free
    quarter is its own button; the one on the half hour carries the rule. */
-const Timetable: React.FC<TimetableProps> = ({ events, loading, onPick, onSelect }) => {
-  const quarterRow = (minute: number) => 2 + (minute - DAY_START) / QUARTER;
+const Timetable: React.FC<TimetableProps> = ({ events, loading, onPick, onSelect, evening, onSelectEvening, lunch }) => {
+  // Lunch has a row of its own, between 13:15 and 13:30, so it hides nothing
+  // that starts at 13:30. A line at `minute` is the top of that quarter's row.
+  const lunchRow = 2 + (LUNCH_START - DAY_START) / QUARTER;
+  const quarterRow = (minute: number) => 2 + (minute - DAY_START) / QUARTER + (minute >= LUNCH_START ? 1 : 0);
+  // An event ending at 13:30 stops above lunch; one ending later runs through it.
+  const endLine = (minute: number) => 2 + (minute - DAY_START) / QUARTER + (minute > LUNCH_START ? 1 : 0);
 
   const cells: React.ReactNode[] = [];
 
@@ -70,7 +82,7 @@ const Timetable: React.FC<TimetableProps> = ({ events, loading, onPick, onSelect
         key={event.id}
         type="button"
         className={`yas-tt-event${event.room === 'both' ? ' is-both' : ''}`}
-        style={{ gridRow: `${quarterRow(toMinutes(event.start))} / span ${event.minutes / QUARTER}`, gridColumn: column }}
+        style={{ gridRow: `${quarterRow(toMinutes(event.start))} / ${endLine(toMinutes(event.start) + event.minutes)}`, gridColumn: column }}
         onClick={() => onSelect(event)}
         aria-label={`${event.title}, ${timeRange(event)}, ${roomLabel(event.room).toLowerCase()}. Show details`}
       >
@@ -92,10 +104,37 @@ const Timetable: React.FC<TimetableProps> = ({ events, loading, onPick, onSelect
         </div>
       ))}
       {cells}
-      <div className="yas-tt-end" style={{ gridRow: QUARTERS + 2 }}>
+      <button
+        type="button"
+        className="yas-tt-lunch"
+        style={{ gridRow: lunchRow }}
+        onClick={() => onSelectEvening(lunch)}
+        aria-label={`${lunch.title}, ${toTime(LUNCH_START)}. Show details`}
+      >
+        <span>{toTime(LUNCH_START)}</span>
+        <span>{lunch.title}</span>
+      </button>
+      <div className="yas-tt-end" style={{ gridRow: QUARTERS + 3 }}>
         <span>{toTime(DAY_END)}</span>
         <span>end</span>
       </div>
+      {evening.map((item, i) => (
+        <button
+          key={item.id}
+          type="button"
+          className="yas-tt-evening"
+          style={{ gridRow: QUARTERS + 4 + i }}
+          onClick={() => onSelectEvening(item)}
+          aria-label={`${item.title}${item.time ? `, ${item.time}` : ''}${item.place ? `, at ${item.place}` : ''}. Show details`}
+        >
+          <span className="yas-tt-evening-time">{item.time || 'tbc'}</span>
+          <span className="yas-tt-evening-title">
+            {item.title}
+            {item.place && <span className="yas-tt-evening-place"> at {item.place}</span>}
+            {!item.description && <span className="yas-tt-evening-place"> (details TBC)</span>}
+          </span>
+        </button>
+      ))}
     </div>
   );
 };
