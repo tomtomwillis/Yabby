@@ -15,7 +15,7 @@ async function ensureJoinedAt(user: User): Promise<void> {
   try {
     const profile = await loadUserProfile(user.uid);
     if (profile.joinedAt || !profile.hasUsername) return;
-    await setJoinedAt(user);
+    await setJoinedAt();
     clearUserCache(user.uid);
   } catch {
     // Until then there is nothing to show in the gutter.

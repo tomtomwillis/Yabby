@@ -35,14 +35,6 @@ service cloud.firestore {
         && username.matches('[a-zA-Z0-9]+([ ._-][a-zA-Z0-9]+)*');
     }
 
-    // A username is the writer's only if the reservation under its lowercased
-    // form belongs to them. getAfter, not get, so the profile write and the
-    // reservation write can land in the same batch — get would see the state
-    // before the batch and never find a newly claimed name.
-    function ownsUsername(userId, username) {
-      return getAfter(/databases/$(database)/documents/usernames/$(username.lower())).data.uid == userId;
-    }
-
     // Reaction toggle on a parent doc's reactedBy array: the caller may only
     // add or remove their own uid, and reactionCount must move by the matching
     // ±1. Count uses increment semantics (not array size) so legacy docs whose
@@ -163,31 +155,6 @@ service cloud.firestore {
         && name.matches("\\p{L}[\\p{L} .'’-]*");
     }
 
-    // Profile social accounts, one handle per platform. Only the handle is
-    // stored — the client builds each link from a fixed template — so the
-    // patterns are what keep a handle from steering a link off the platform.
-    // Mirrored in src/utils/socials.ts and backend_server/data/policy.js.
-    function isValidSocials(s) {
-      return s is map
-        && s.keys().hasOnly(['instagram', 'twitter', 'signal', 'discord', 'playstation', 'bandcampArtist', 'bandcampFan', 'soundcloud', 'mixcloud', 'steam', 'radio'])
-        && (!('instagram' in s) || (s.instagram is string && s.instagram.matches('[A-Za-z0-9._]{1,30}')))
-        && (!('twitter' in s) || (s.twitter is string && s.twitter.matches('[A-Za-z0-9_]{1,15}')))
-        && (!('signal' in s) || (s.signal is string && s.signal.matches('[A-Za-z0-9_]{3,32}[.][0-9]{2,10}')))
-        && (!('discord' in s) || (s.discord is string && s.discord.matches('[a-z0-9_.]{2,32}')))
-        && (!('playstation' in s) || (s.playstation is string && s.playstation.matches('[A-Za-z][A-Za-z0-9_-]{2,15}')))
-        && (!('bandcampArtist' in s) || (s.bandcampArtist is string && s.bandcampArtist.matches('[a-z0-9][a-z0-9-]{0,62}')))
-        && (!('bandcampFan' in s) || (s.bandcampFan is string && s.bandcampFan.matches('[A-Za-z0-9][A-Za-z0-9_.-]{0,63}')))
-        && (!('soundcloud' in s) || (s.soundcloud is string && s.soundcloud.matches('[A-Za-z0-9_-]{1,64}')))
-        && (!('mixcloud' in s) || (s.mixcloud is string && s.mixcloud.matches('[A-Za-z0-9][A-Za-z0-9_.-]{0,63}')))
-        // Either a 17-digit SteamID64 or a custom URL name — never a full
-        // steamcommunity.com link, which the client builds from whichever
-        // one is stored.
-        && (!('steam' in s) || (s.steam is string && s.steam.matches('7656119[0-9]{10}|[A-Za-z0-9_-]{2,32}')))
-        // The one platform with no fixed template: the handle is the whole
-        // link, so http(s) is all that is enforced here.
-        && (!('radio' in s) || (s.radio is string && s.radio.matches('https?://\\S{1,192}')));
-    }
-
     // One act on a bill: a name, and the Navidrome artist id when the act is
     // in the library. Reading act.name fails on anything without a name, so
     // the key count alone limits the keys to name and artistId.
@@ -254,112 +221,16 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
-    // Username reservations, one document per lowercased username. The
-    // collection is itself the uniqueness constraint: a create can only land
-    // where no document exists, and the profile rules below refuse a username
-    // whose reservation is not the writer's. Without this any member could
-    // rename themselves to another member's name and post under it.
+    // Username reservations, one document per lowercased username. Written
+    // only by the backend (SQLite first, copied here); browsers read.
     match /usernames/{name} {
       allow read: if isSignedIn();
-
-      allow create: if isSignedIn()
-        && request.resource.data.keys().hasOnly(['uid', 'username'])
-        && request.resource.data.uid == request.auth.uid
-        && isValidUsername(request.resource.data.username)
-        && request.resource.data.username.lower() == name;
-
-      // A rename deletes and re-creates rather than editing, so the document
-      // id and the name inside it can never drift apart.
-      allow update: if false;
-
-      // resource is null when a rename releases a name that was never
-      // reserved — that delete is a no-op and must not fail the batch.
-      allow delete: if isSignedIn()
-        && (resource == null || resource.data.uid == request.auth.uid || isAdmin());
     }
 
-    // User profiles
+    // User profiles. Written only by the backend (SQLite first, copied here);
+    // browsers read.
     match /users/{userId} {
       allow read: if isSignedIn();
-
-      allow create: if isOwner(userId)
-        && request.resource.data.keys().hasOnly(['username', 'avatar', 'color', 'shape', 'bio', 'siteUrl', 'locationFlag', 'locationText', 'nekoEnabled', 'designToolEnabled', 'calendarPublic', 'calendarFeedPublic', 'joinedAt', 'postCount', 'stickerCount', 'travelCount', 'socials', 'pronouns'])
-        && isValidUsername(request.resource.data.username)
-        && ownsUsername(userId, request.resource.data.username)
-        && (!('avatar' in request.resource.data) || validString(request.resource.data.avatar, 0, 200))
-        && (!('color' in request.resource.data) || validString(request.resource.data.color, 1, 50))
-        && (!('shape' in request.resource.data) || validString(request.resource.data.shape, 1, 50))
-        && (!('bio' in request.resource.data) || validString(request.resource.data.bio, 0, 500))
-        && (!('siteUrl' in request.resource.data) || validString(request.resource.data.siteUrl, 0, 200))
-        && (!('locationFlag' in request.resource.data) || validString(request.resource.data.locationFlag, 0, 20))
-        && (!('locationText' in request.resource.data) || validString(request.resource.data.locationText, 0, 100))
-        && (!('pronouns' in request.resource.data) || validString(request.resource.data.pronouns, 0, 30))
-        && (!('nekoEnabled' in request.resource.data) || request.resource.data.nekoEnabled is bool)
-				&& (!('designToolEnabled' in request.resource.data) || request.resource.data.designToolEnabled is bool)
-        && (!('calendarPublic' in request.resource.data) || request.resource.data.calendarPublic is bool)
-        && (!('calendarFeedPublic' in request.resource.data) || request.resource.data.calendarFeedPublic is bool)
-        && (!('socials' in request.resource.data) || isValidSocials(request.resource.data.socials))
-        // joinedAt carries the account's creation time in Auth, which is always
-        // at or before the write that copies it across; a future date is not a
-        // join date. A new profile starts on zero posts.
-        && (!('joinedAt' in request.resource.data) || request.resource.data.joinedAt <= request.time)
-        && (!('postCount' in request.resource.data) || request.resource.data.postCount == 0)
-        && (!('stickerCount' in request.resource.data) || request.resource.data.stickerCount == 0)
-        && (!('travelCount' in request.resource.data) || request.resource.data.travelCount == 0);
-
-      allow update: if isOwner(userId)
-        && request.resource.data.keys().hasOnly(['username', 'avatar', 'color', 'shape', 'bio', 'siteUrl', 'locationFlag', 'locationText', 'nekoEnabled', 'designToolEnabled', 'calendarPublic', 'calendarFeedPublic', 'joinedAt', 'postCount', 'stickerCount', 'travelCount', 'socials', 'pronouns'])
-        && isValidUsername(request.resource.data.username)
-        // Only a rename pays for the reservation lookup — every other profile
-        // write, including the post count increment on each post, keeps the
-        // name it already had and skips the read.
-        && (request.resource.data.username == resource.data.get('username', '')
-            || ownsUsername(userId, request.resource.data.username))
-        && (!('avatar' in request.resource.data) || validString(request.resource.data.avatar, 0, 200))
-        && (!('color' in request.resource.data) || validString(request.resource.data.color, 1, 50))
-        && (!('shape' in request.resource.data) || validString(request.resource.data.shape, 1, 50))
-        && (!('bio' in request.resource.data) || validString(request.resource.data.bio, 0, 500))
-        && (!('siteUrl' in request.resource.data) || validString(request.resource.data.siteUrl, 0, 200))
-        && (!('locationFlag' in request.resource.data) || validString(request.resource.data.locationFlag, 0, 20))
-        && (!('locationText' in request.resource.data) || validString(request.resource.data.locationText, 0, 100))
-        && (!('pronouns' in request.resource.data) || validString(request.resource.data.pronouns, 0, 30))
-        && (!('nekoEnabled' in request.resource.data) || request.resource.data.nekoEnabled is bool)
-				&& (!('designToolEnabled' in request.resource.data) || request.resource.data.designToolEnabled is bool)
-        && (!('calendarPublic' in request.resource.data) || request.resource.data.calendarPublic is bool)
-        && (!('calendarFeedPublic' in request.resource.data) || request.resource.data.calendarFeedPublic is bool)
-        && (!('socials' in request.resource.data) || isValidSocials(request.resource.data.socials))
-        // Join date is written once, on first login, and is never rewritten
-        // after that — otherwise it is not a join date. The value copied across
-        // is the account's Auth creation time, so it may sit in the past, but
-        // never past the moment of the write.
-        && (!('joinedAt' in resource.data)
-            ? (!('joinedAt' in request.resource.data) || request.resource.data.joinedAt <= request.time)
-            : request.resource.data.joinedAt == resource.data.joinedAt)
-        // Post count may hold or advance by one. A client could still hold it
-        // back by never posting through the app, but it cannot inflate itself.
-        && (!('postCount' in request.resource.data) || (
-              request.resource.data.postCount is int
-              && request.resource.data.postCount >= 0
-              && (!('postCount' in resource.data)
-                  || request.resource.data.postCount == resource.data.postCount
-                  || request.resource.data.postCount == resource.data.postCount + 1)
-            ))
-        // Stickers are written by the backend, which keeps this count with
-        // them. The member may carry it through a profile save but never move it.
-        && request.resource.data.get('stickerCount', 0) == resource.data.get('stickerCount', 0)
-        // Travel recs are written by the backend, which keeps this count with
-        // them. The member may carry it through a profile save but never move it.
-        && request.resource.data.get('travelCount', 0) == resource.data.get('travelCount', 0);
-
-      // An admin may set anyone's sticker count and nothing else on the
-      // profile: deleting someone else's sticker takes one off, and the recount
-      // on /test sets it from the stickers that actually exist.
-      allow update: if isAdmin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stickerCount'])
-        && request.resource.data.stickerCount is int
-        && request.resource.data.stickerCount >= 0;
-
-      allow delete: if false;
     }
 
     // Messages - main forum. Written only by the backend (SQLite first, copied

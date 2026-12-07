@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { getAuth } from 'firebase/auth';
 import { ApiError } from '../api/client';
-import { ProfileSaveError, saveProfile } from '../api/areas/profiles';
+import { saveProfile } from '../api/areas/profiles';
 import { clearUserCache, loadUserProfile } from '../utils/userCache';
 import { sanitizeHtml, sanitizeText } from '../utils/sanitise';
 import Header from '../components/basic/Header';
@@ -121,22 +121,18 @@ const Profile: React.FC = () => {
       const sanitizedSiteUrl = sanitizeText(draft.siteUrl.trim());
       const sanitizedLocationText = sanitizeHtml(draft.locationText.trim());
 
-      await saveProfile(
-        user.uid,
-        {
-          username: newUsername,
-          color: draft.color,
-          shape: draft.shape,
-          avatar: draft.avatar,
-          bio: sanitizedBio,
-          pronouns: sanitizedPronouns,
-          siteUrl: sanitizedSiteUrl,
-          locationFlag: draft.locationFlag,
-          locationText: sanitizedLocationText,
-          socials: newSocials,
-        },
-        { username: profile.username, socials: profile.socials },
-      );
+      await saveProfile({
+        username: newUsername,
+        color: draft.color,
+        shape: draft.shape,
+        avatar: draft.avatar,
+        bio: sanitizedBio,
+        pronouns: sanitizedPronouns,
+        siteUrl: sanitizedSiteUrl,
+        locationFlag: draft.locationFlag,
+        locationText: sanitizedLocationText,
+        socials: newSocials,
+      });
 
       setProfile({
         username: newUsername,
@@ -162,14 +158,10 @@ const Profile: React.FC = () => {
       }, 3000);
     } catch (error) {
       console.error('Error saving profile:', error);
-      // On Firestore, a rename that loses the race for a name lands here, since
-      // the reservation create is what the rules refuse.
       setSaveMessage(
-        error instanceof ProfileSaveError || (error instanceof ApiError && error.status > 0 && error.status < 500)
+        error instanceof ApiError && error.status > 0 && error.status < 500
           ? error.message
-          : newUsername.toLowerCase() !== profile.username.toLowerCase()
-            ? 'Could not save — that username may have just been taken.'
-            : 'Failed to save. Please try again.'
+          : 'Failed to save. Please try again.'
       );
       setSaveSuccess(false);
 

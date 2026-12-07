@@ -67,7 +67,7 @@ const AccountSettings: React.FC<AccountSettingsProps> = ({
     window.dispatchEvent(new CustomEvent('oneko-toggle', { detail: newValue }));
 
     try {
-      await saveProfileSettings(user.uid, { nekoEnabled: newValue });
+      await saveProfileSettings({ nekoEnabled: newValue });
       clearUserCache(user.uid);
     } catch {
       // Revert on failure
@@ -85,7 +85,7 @@ const AccountSettings: React.FC<AccountSettingsProps> = ({
     window.dispatchEvent(new CustomEvent('design-tool-toggle', { detail: newValue }));
 
     try {
-      await saveProfileSettings(user.uid, { designToolEnabled: newValue });
+      await saveProfileSettings({ designToolEnabled: newValue });
       clearUserCache(user.uid);
     } catch {
       setDesignToolEnabled(!newValue);

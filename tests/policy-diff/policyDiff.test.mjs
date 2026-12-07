@@ -193,22 +193,6 @@ const fullEvent = (userId, username) => ({
 });
 
 const BASES = [
-  // Profiles and usernames
-  { name: 'profile edit', as: ALICE, op: 'set', merge: true, path: 'users/uid-alice', data: { username: 'alice', bio: 'new bio', color: 'red', locationFlag: 'NZ' } },
-  { name: 'post count', as: ALICE, op: 'update', path: 'users/uid-alice', data: { postCount: incrementBy(1) } },
-  { name: 'sticker count down by admin', as: ADMIN, op: 'update', path: 'users/uid-bob', data: { stickerCount: incrementBy(-1) } },
-  { name: 'sticker recount by admin', as: ADMIN, op: 'update', path: 'users/uid-alice', data: { stickerCount: 7 } },
-  { name: 'profile socials', as: ALICE, op: 'update', path: 'users/uid-alice', data: { socials: { instagram: 'yab.by', signal: 'yabby.01', discord: 'yabby', playstation: 'Yabby_1', bandcampArtist: 'yabby-band', bandcampFan: 'yabby', soundcloud: 'yabby', mixcloud: 'yabby', twitter: 'yabby', steam: '76561198012345678', radio: 'https://mixcloud.com/yabby/show-1' } } },
-  { name: 'profile calendar sharing', as: ALICE, op: 'update', path: 'users/uid-alice', data: { calendarPublic: true, calendarFeedPublic: false } },
-  { name: 'profile socials cleared', as: ALICE, op: 'update', path: 'users/uid-alice', data: { socials: {} } },
-  { name: 'profile pronouns', as: ALICE, op: 'update', path: 'users/uid-alice', data: { pronouns: 'she/they' } },
-  { name: 'profile edit keeps travel count', as: BOB, op: 'set', merge: true, path: 'users/uid-bob', data: { username: 'bob', bio: 'b', pronouns: '' } },
-  { name: 'profile create with zero travel count', as: CAROL, op: 'set', path: 'users/uid-carol', data: { username: 'carol', avatar: '', travelCount: 0 } },
-  { name: 'profile create', as: CAROL, op: 'set', path: 'users/uid-carol', data: { username: 'carol', avatar: '', joinedAt: at(-5000), postCount: 0 } },
-  { name: 'reserve name', as: BOB, op: 'set', path: 'usernames/bobby', data: { uid: BOB, username: 'Bobby' } },
-  { name: 'release name', as: ALICE, op: 'delete', path: 'usernames/alice' },
-  { name: 'release unreserved name', as: ALICE, op: 'delete', path: 'usernames/nobody' },
-
   // Calendar events
   { name: 'event', as: ALICE, op: 'create', path: 'events/new', data: { title: 'Club night', date: '2026-10-03', category: 'club', time: '22:00', endTime: '04:00', timeZone: 'Europe/Paris', description: 'dance', location: 'basement', cost: '£5', urls: ['https://a.example', 'http://b.example'], imageId: '0f8fad5b-d9cb-469f-a165-70867728950e', userId: ALICE, username: 'alice', createdAt: SERVER_TIME } },
   { name: 'bare event', as: BOB, op: 'create', path: 'testEvents/new', data: { title: 'Release', date: '2026-10-09', category: 'release', userId: BOB, username: 'bob', createdAt: SERVER_TIME } },
@@ -270,6 +254,21 @@ const BASES = [
 
 /** Writes no one may make. Judged as-is, not mutated. */
 const FORBIDDEN = [
+  // Profiles and usernames are written by the API.
+  { name: 'browser profile edit', as: ALICE, op: 'set', merge: true, path: 'users/uid-alice', data: { username: 'alice', bio: 'new bio', color: 'red', locationFlag: 'NZ' } },
+  { name: 'browser post count', as: ALICE, op: 'update', path: 'users/uid-alice', data: { postCount: incrementBy(1) } },
+  { name: 'browser sticker count down by admin', as: ADMIN, op: 'update', path: 'users/uid-bob', data: { stickerCount: incrementBy(-1) } },
+  { name: 'browser sticker recount by admin', as: ADMIN, op: 'update', path: 'users/uid-alice', data: { stickerCount: 7 } },
+  { name: 'browser profile socials', as: ALICE, op: 'update', path: 'users/uid-alice', data: { socials: { instagram: 'yab.by', signal: 'yabby.01', discord: 'yabby', playstation: 'Yabby_1', bandcampArtist: 'yabby-band', bandcampFan: 'yabby', soundcloud: 'yabby', mixcloud: 'yabby', twitter: 'yabby', steam: '76561198012345678', radio: 'https://mixcloud.com/yabby/show-1' } } },
+  { name: 'browser profile calendar sharing', as: ALICE, op: 'update', path: 'users/uid-alice', data: { calendarPublic: true, calendarFeedPublic: false } },
+  { name: 'browser profile socials cleared', as: ALICE, op: 'update', path: 'users/uid-alice', data: { socials: {} } },
+  { name: 'browser profile pronouns', as: ALICE, op: 'update', path: 'users/uid-alice', data: { pronouns: 'she/they' } },
+  { name: 'browser profile edit keeps travel count', as: BOB, op: 'set', merge: true, path: 'users/uid-bob', data: { username: 'bob', bio: 'b', pronouns: '' } },
+  { name: 'browser profile create with zero travel count', as: CAROL, op: 'set', path: 'users/uid-carol', data: { username: 'carol', avatar: '', travelCount: 0 } },
+  { name: 'browser profile create', as: CAROL, op: 'set', path: 'users/uid-carol', data: { username: 'carol', avatar: '', joinedAt: at(-5000), postCount: 0 } },
+  { name: 'browser reserve name', as: BOB, op: 'set', path: 'usernames/bobby', data: { uid: BOB, username: 'Bobby' } },
+  { name: 'browser release name', as: ALICE, op: 'delete', path: 'usernames/alice' },
+  { name: 'browser release unreserved name', as: ALICE, op: 'delete', path: 'usernames/nobody' },
   { name: 'retired sandbox post with poll', as: ALICE, op: 'create', path: 'testMessages/newpoll', data: newPost({ pollQuestion: 'q?', pollOptions: ['x', 'y'], pollMultiple: true, pollVotes: {} }) },
   { name: 'retired sandbox post with image', as: ALICE, op: 'create', path: 'testMessages/newimg', data: newPost({ text: '', imageId: 'i'.repeat(36) }) },
   { name: 'retired sandbox bot post', as: ADMIN, op: 'create', path: 'testMessages/bot', data: newPost({ userId: ADMIN, username: 'Film Club Bot', isBot: true }) },

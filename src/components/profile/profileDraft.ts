@@ -7,7 +7,7 @@ export const USERNAME_MIN = 2;
 export const USERNAME_MAX = 20;
 // Matches isValidUsername in firestore.rules.
 export const USERNAME_PATTERN = /^[a-zA-Z0-9]+([ ._-][a-zA-Z0-9]+)*$/;
-// Matches the pronouns cap in firestore.rules.
+// Matches the pronouns cap in backend_server/routes/areas/profiles.js.
 export const PRONOUNS_MAX = 30;
 
 export interface SocialRow {
@@ -49,9 +49,6 @@ export const EMPTY_PROFILE: SavedProfile = {
   locationText: '',
   socials: {},
 };
-
-export const sameSocials = (a: Socials, b: Socials): boolean =>
-  SOCIAL_ORDER.every((platform) => a[platform] === b[platform]);
 
 /** Usernames are reserved case-insensitively, so "alice " and "al  ice" must
  *  not be able to stand in for "alice" on a post. */

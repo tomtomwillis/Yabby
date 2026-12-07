@@ -10,7 +10,7 @@ Live end-to-end checks against a real Firestore, not unit tests. Files: `src/pag
 The page has three parts:
 
 1. **Status row** — runs on page load. Signed-in user, profile doc, Firestore read, message board query, lists composite index, Navidrome, backend API, and whether the sandbox rules are deployed. Answers "is the site working" without running anything.
-2. **Test suites** — Calendar, Calendar interests (full read/write/delete cycles), Profile, Usernames and Travel (read only). Areas that have moved off Firestore (boards, lists, stickers, YAS27) have no suite: their checks are the backend route tests (`backend_server/data/*Routes.test.js`), which run against a throwaway SQLite file. Calendar interests ends by fetching the member's real feed from the backend, so it fails until the backend is deployed with `CALENDAR_FEED_SECRET` set. Each suite also checks the rules *reject* bad writes: foreign `userId`, protected fields, invalid shapes.
+2. **Test suites** — Calendar, Calendar interests (full read/write/delete cycles) and Travel (read only). Areas that have moved off Firestore (boards, lists, stickers, profiles, YAS27) have no suite: their checks are the backend route tests (`backend_server/data/*Routes.test.js`), which run against a throwaway SQLite file. Calendar interests ends by fetching the member's real feed from the backend, so it fails until the backend is deployed with `CALENDAR_FEED_SECRET` set. Each suite also checks the rules *reject* bad writes: foreign `userId`, protected fields, invalid shapes.
 3. **Component gallery** — carousels, buttons, text boxes, `UserMessage` variants.
 
 ## Sandboxing

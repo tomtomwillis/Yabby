@@ -1,8 +1,7 @@
 /* Only the handle is stored, never a URL someone pasted — the link is rebuilt
    from a fixed template, so every one of them lands on the site it claims to.
-   The patterns are the same ones isValidSocials in firestore.rules and
-   SOCIAL_PATTERNS in backend_server/data/policy.js enforce; change all three
-   together. */
+   The patterns are the same ones the profiles route
+   (backend_server/routes/areas/profiles.js) enforces; change both together. */
 
 export type SocialPlatform =
   | 'instagram'

@@ -207,7 +207,7 @@ function restoreStatus(before: CalendarEvent, uid: string) {
  */
 export async function setCalendarSharing(patch: { calendarPublic?: boolean; calendarFeedPublic?: boolean }): Promise<void> {
   const uid = requireUid();
-  await saveProfileSettings(uid, patch);
+  await saveProfileSettings(patch);
   clearUserCache(uid);
 }
 

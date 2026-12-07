@@ -15,7 +15,6 @@ import {
   USERNAME_MIN,
   draftFrom,
   normaliseUsername,
-  sameSocials,
   validateProfileDraft,
 } from '../../src/components/profile/profileDraft.ts';
 
@@ -69,7 +68,3 @@ test('draftFrom lists only the socials that are set, in platform order, with fre
   assert.deepEqual(d.socials, [{ id: 10, platform: 'instagram', value: 'x' }]);
 });
 
-test('sameSocials compares every platform', () => {
-  assert.equal(sameSocials({ instagram: 'a' }, { instagram: 'a' }), true);
-  assert.equal(sameSocials({ instagram: 'a' }, {}), false);
-});
