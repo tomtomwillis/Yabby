@@ -56,4 +56,5 @@ export const SUBTITLES = [
   "peer to peer, dust to dust",
   "Did You Click The Boy? Did You Feel The Joy?",
   "Freeform or Die",
+  "I'm in love with the art and I'm in love with supporting artists",
 ];
