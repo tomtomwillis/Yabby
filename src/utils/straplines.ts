@@ -1,7 +1,3 @@
-/* The site's own voice: one of these is printed under the wordmark on the
-   front page and on the login page, picked at random per mount. It lives in a
-   module of its own because both pages draw from it and a page should not be
-   importing data out of another page. */
 export const SUBTITLES = [
   "🏴󠁧󠁢󠁳󠁣󠁴󠁿 Yes Sir, I Can Boogie 🏴󠁧󠁢󠁳󠁣󠁴󠁿",
   "We <3 you",
