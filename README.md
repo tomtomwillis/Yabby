@@ -124,8 +124,8 @@ The app uses these Firestore collections. They are created automatically when us
 | `eventCities` | Cities used on calendar events, for autocomplete |
 | `eventInterests` | Per-member private list of events ticked "interested?" |
 | `wiki` | Wiki content — single document `wiki/content` with a `text` field (Markdown) |
-| `admins` | Admin user IDs (manage via Firebase Console) |
-| `mediaManagers` | Media manager user IDs (manage via Firebase Console) |
+| `admins` | Admin user IDs. Granted with `backend_server/scripts/roles.js`, never the Firebase console (roles read from SQLite) |
+| `mediaManagers` | Media manager user IDs. Granted with `backend_server/scripts/roles.js`, never the Firebase console |
 
 Security rules are in `firestore.rules` - deploy them to your Firebase project to enforce permissions.
 
