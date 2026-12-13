@@ -215,12 +215,6 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
-    // Media Manager audit logs - written by backend server only (Admin SDK bypasses rules)
-    match /mediaManagerLogs/{logId} {
-      allow read: if isAdmin();
-      allow create, update, delete: if false;
-    }
-
     // Username reservations, one document per lowercased username. Written
     // only by the backend (SQLite first, copied here); browsers read.
     match /usernames/{name} {
