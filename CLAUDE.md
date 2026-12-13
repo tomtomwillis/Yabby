@@ -1,7 +1,5 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
-
 ## ⚠️ Public & Open Source
 
 Project is **public on GitHub**. All code, including security-sensitive logic, is publicly visible:
@@ -9,33 +7,23 @@ Project is **public on GitHub**. All code, including security-sensitive logic, i
 - Avoid information disclosure in error messages
 - Security through obscurity is not effective here
 
-## Read-Only Shell Commands
-
-Run without asking permission:
-
-```
-ls, find, cat, head, tail, grep, rg, wc, file, stat, du, df
-git status, git log, git diff, git show, git branch, git remote
-which, type, env, printenv, pwd, echo
-npm ls, npm outdated
-```
-
 ## Architecture
 
 **Yabbyville** is a private music community SPA using Firebase Auth (email/password), Firestore, and an Express API (`backend_server/`, a git submodule) that holds a SQLite store the app is moving onto. Root url is yabbyville.xyz
 
 ### Gotchas
 
-- Pre-commit hook flags shell command construction patterns — avoid even in comments
+- The `security-guidance` plugin's edit hook (not a git hook) flags shell command construction patterns — avoid them even in comments
 - More specific Vite proxy rules must come before general ones
 - A library only a few pages use belongs in `OPTIONAL_VENDORS` in `vite.config.ts`, and must only be reached through a lazy import — a static import from the shell puts it back in every first load
 - Requests to the media, travel and other `/api` routes go through `authedFetch` / `authedJson` in `src/api/media.ts` — never build an Authorization header by hand or force a token refresh
 - `npm run check` (lint, unit tests, build) must pass before a push; CI runs it
+- Commit messages and PR descriptions never carry Claude attribution: no `Co-Authored-By: Claude` trailer, no "Generated with Claude Code" line, no session link
 
 ### Key Data Flow Patterns
 
 - **Sanitization**: All user-generated HTML goes through `src/utils/sanitise.ts` (DOMPurify). Usernames use `sanitizeText`. URLs validated with `validateUrl`.
-- **User data caching**: Use shared cache (`userCache.ts`) — never create component-local caches
+- **Caching**: use the shared caches (`userCache.ts`, `useAdmin.ts`) — never create component-local duplicates
 
 ### Travel Feature
 
@@ -54,7 +42,6 @@ Free tier (50k reads/day) — minimising reads is critical:
 - Always clean up listeners on component teardown — store unsubscribe in `useRef`
 - Use `docChanges()` to process only newly added documents in snapshots
 - Optimistic UI updates for reactions — update local state immediately, write in background
-- Use shared caches (`userCache.ts`, `useAdmin.ts`) — never create component-local duplicates
 
 ### Data Migration (Firestore → SQLite, in progress)
 
@@ -71,7 +58,7 @@ Areas move off Firestore one at a time. **Travel, stickers, lists, boards, profi
 ### Security Model
 
 - All authorization enforced server-side, never by client-side UI checks: by Firestore security rules, and for a moved area's writes by its API endpoint (`backend_server/routes/areas/`), which ports those rules
-- Client-side `useAdmin` hook is UI-only; always validate permissions on read/write operations
+- Client-side `useAdmin` and `useMediaManager` hooks are UI-only; always validate permissions on read/write operations
 - After editing `firestore.rules`, deploy then run the affected `/test` suites — they assert both the allowed and the denied paths — and run `npm run test:policy`, which fails until `policy.js` matches
 - The deployed Firestore rules and `firestore.rules` on GitHub `main` must never drift. Pull `main` before deploying rules; deploy only from a checkout of what is on `main` and push in the same step; never push a rules change without deploying it
 
@@ -102,37 +89,10 @@ All external service credentials are environment variables only.
 - Before executing a request, briefly consider whether the premise is sound, let me know, if not, proceed as usual.
 - **When you need a decision from me, say so plainly and separately** — never buried in a status report or a list of notes. For each one: what you need from me, the options, the consequences of each with pros and cons, and your recommendation. Also flag anything a subagent decided on its own that changes behaviour members will see, so I can accept or reject it.
 
-### Think Before Coding
+- Before implementing, state your assumptions. If there are several readings of the request or a simpler approach, say so; if something is unclear, stop and ask.
+- Turn a task into a check that proves it (a failing test that then passes, a `/test` suite, a route test) and loop until it passes.
+- Remove imports, variables and functions your own change left unused; leave pre-existing dead code unless asked.
 
-**Don't assume. Don't hide confusion. Surface tradeoffs.**
-
-Before implementing:
-- State your assumptions explicitly. If uncertain, ask.
-- If multiple interpretations exist, present them - don't pick silently.
-- If a simpler approach exists, say so. Push back when warranted.
-- If something is unclear, stop. Name what's confusing. Ask.
-
-When your changes create orphans:
-- Remove imports/variables/functions that YOUR changes made unused.
-- Don't remove pre-existing dead code unless asked.
-
-### Goal-Driven Execution
-
-**Define success criteria. Loop until verified.**
-
-Transform tasks into verifiable goals:
-- "Add validation" → "Write tests for invalid inputs, then make them pass"
-- "Fix the bug" → "Write a test that reproduces it, then make it pass"
-- "Refactor X" → "Ensure tests pass before and after"
-
-For multi-step tasks, state a brief plan:
-```
-1. [Step] → verify: [check]
-2. [Step] → verify: [check]
-3. [Step] → verify: [check]
-```
-
-Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
 ## Test Page (`/test`)
 
 After changing anything that reads or writes Firestore — including `firestore.rules` — run the affected `/test` suite and report whether it passed. Areas that have moved to the API have no suite: their backend route tests (`backend_server/data/*Routes.test.js`) cover both the allowed and the refused requests. A new feature is built on the API and SQLite with such tests, never on new Firestore collections. See the `test-page` skill for how the page is structured, how sandboxing works, and what it does not cover.

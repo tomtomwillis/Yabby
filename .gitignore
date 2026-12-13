@@ -90,3 +90,10 @@ ds-bundle/
 .design-sync/node_modules
 .design-sync/tokens-src/fonts/
 .design-sync/tokens-src/styles.css
+
+# SSH private keys — must never enter the repo; keys live in ~/.ssh
+claude_agent
+id_*
+*.pem
+*_ed25519
+*_rsa
