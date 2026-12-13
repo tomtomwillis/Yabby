@@ -34,8 +34,8 @@ Use this table to decide how much care an update needs and how to verify it. Kee
 | marked, html-react-parser | Wiki markdown, message rendering | `/wiki`, `/messageboard` render |
 | firebase | Auth and every Firestore read/write | Login, `/test` all suites, `test:policy` |
 | multer, sharp (backend) | Uploads and image processing for music, message images, travel photos | backend `npm test`, native load check |
-| express, cookie-parser, helmet, cors, express-rate-limit (backend) | Every API request | backend `npm test`, `/test` status row "Backend API" |
-| jsonwebtoken (backend) | Cinema stream tokens | backend `npm test` |
+| express, helmet, cors, express-rate-limit (backend) | Every API request | backend `npm test`, `/test` status row "Backend API" |
+| jsonwebtoken, cookie-parser (backend) | Music session cookies (`routes/music.js`) | backend `npm test` |
 
 **Everything else**
 
@@ -45,7 +45,6 @@ Use this table to decide how much care an update needs and how to verify it. Kee
 | react-firebase-hooks | Auth state, `PrivateRoute` | Login redirect works |
 | leaflet, react-leaflet | `/travel` map, home travel widget | Map shows tiles and pins |
 | embla-carousel-* | Home carousels | Home and `/test` component gallery |
-| hls.js | `/cinema` live stream | **Manual**: Playwright's Chromium lacks H.264/AAC |
 | butterchurn, butterchurn-presets | Audio visualiser (`useAudioEngine`) | **Manual**: needs MP3 playback |
 | js-md5 | Navidrome auth token | `/test` status row "Navidrome" |
 | @api-wrappers/tmdb-wrapper | Film club search box | **Manual**: search a film on `/film-club-submit` |
@@ -144,7 +143,7 @@ If something fails, bisect by reverting single packages (`npm install <pkg>@<old
 Short, plain English, in this order:
 1. **Done**: what was updated, and which advisories that closed, with what each one meant for the site.
 2. **Checked**: verification results with counts.
-3. **You check**: the manual items for packages that changed ("hls.js updated: open `/cinema` in your browser during a stream"). Leave this out if none apply.
+3. **You check**: the manual items for packages that changed ("butterchurn updated: play an MP3 and open the visualiser"). Leave this out if none apply.
 4. **Soon**: each item with impact, rough effort and an offer to plan it.
 5. **Whenever**: one line each.
 6. **Deploy**: whether a backend fix is waiting on a deploy.

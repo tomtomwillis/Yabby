@@ -5,9 +5,8 @@ import { VitePWA } from 'vite-plugin-pwa'
 // https://vite.dev/config/
 /* Libraries only a few pages need. Each gets a chunk of its own under one
    prefix, so the service worker can leave them out of the install (see
-   globIgnores) and a page that never opens the cinema never downloads hls.js. */
+   globIgnores) and a page that never opens the map never downloads leaflet. */
 const OPTIONAL_VENDORS: Record<string, string> = {
-  'hls.js': 'hls',
   'leaflet': 'leaflet',
   'react-leaflet': 'leaflet',
   '@react-leaflet': 'leaflet',

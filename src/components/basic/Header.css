@@ -7,9 +7,9 @@
  * sized to agree with what the shell's own pages (the board, the lists) set
  * for themselves, so a masthead looks the same whichever page draws it.
  *
- * Outside the shell — cinema, the spacing lab — the nav and the drawer are
- * still the only way off the page, so they are kept: as a line of mono type
- * with a hairline under it rather than a row of green links, and as a drawer
+ * Outside the shell — the spacing lab — the nav and the drawer are still the
+ * only way off the page, so they are kept: as a line of mono type with a
+ * hairline under it rather than a row of green links, and as a drawer
  * ruled with hairlines rather than bordered in black.
  */
 
@@ -48,7 +48,7 @@
 
 /* A hairline, edge to edge, in place of the old blue bar at 70% width. Pages
    inside the shell hide this and rule their masthead off themselves, so this
-   is what cinema and the lab get. */
+   is what the lab gets. */
 .header hr {
     border: none;
     height: 0;

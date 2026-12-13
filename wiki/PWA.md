@@ -23,7 +23,7 @@ Yabbyville is a PWA, meaning it can be installed on phones and desktops and work
 
 - The install precaches the app shell and the everyday pages only (about 2 MB)
 - Sticker images are cached as they are shown, and refreshed in the background
-- Tools and heavy optional libraries (the cinema player, terminal, map, visualiser — the `opt-*` chunks in `vite.config.ts`) are fetched on first use and then kept
+- Tools and heavy optional libraries (the terminal, map, visualiser — the `opt-*` chunks in `vite.config.ts`) are fetched on first use and then kept
 - Album covers through the music proxy are cached for 7 days; streams always go to the network
 - `/api/*` links opened in their own tab are never answered with the app shell
 - Google Fonts cached for 1 year

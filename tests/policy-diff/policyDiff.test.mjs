@@ -166,7 +166,6 @@ const SEED = {
   'filmClub/2026-09/votes/uid-alice': { ranking: ['uid-alice_42'], updatedAt: at(-1000) },
 
   'wiki/content': { text: 'the wiki', updatedBy: ADMIN, updatedAt: at(-1000) },
-  'cinema/state': { nextShowingAt: '2026-10-01T20:00' },
 };
 
 // ---------------------------------------------------------------------------
@@ -248,8 +247,6 @@ const BASES = [
 
   // Admin pages
   { name: 'wiki', as: ADMIN, op: 'set', path: 'wiki/content', data: { text: 'new wiki', updatedAt: SERVER_TIME, updatedBy: ADMIN } },
-  { name: 'cinema', as: ADMIN, op: 'set', merge: true, path: 'cinema/state', data: { nextShowingAt: '2026-11-01T20:00' } },
-  { name: 'cinema clear', as: ADMIN, op: 'update', path: 'cinema/state', data: { nextShowingAt: DELETE_FIELD } },
 ];
 
 /** Writes no one may make. Judged as-is, not mutated. */

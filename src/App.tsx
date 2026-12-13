@@ -18,7 +18,7 @@ import { PlayerProvider } from './utils/usePlayer';
 import { NavidromeCardProvider } from './utils/useNavidromeCard';
 import { useJoinDate } from './utils/useJoinDate';
 
-// Route-level code splitting: heavy dependencies (leaflet, hls.js, xterm,
+// Route-level code splitting: heavy dependencies (leaflet, xterm, butterchurn,
 // marked) stay out of the initial bundle. Home and Login load eagerly.
 const Profile = lazy(() => import('./pages/Profile'));
 const Wiki = lazy(() => import('./pages/Wiki'));
@@ -38,7 +38,6 @@ const Yas27Page = lazy(() => import('./pages/Yas27Page'));
 const MediaManager = lazy(() => import('./pages/MediaManager'));
 const TravelPage = lazy(() => import('./pages/TravelPage'));
 const CalendarPage = lazy(() => import('./pages/CalendarPage'));
-const CinemaPage = lazy(() => import('./pages/CinemaPage'));
 const IssuesPage = lazy(() => import('./pages/IssuesPage'));
 const DirectoryPage = lazy(() => import('./pages/DirectoryPage'));
 // Admin tool for dialling in the message board's spacing.
@@ -73,10 +72,6 @@ function App() {
                 <Routes>
                   {/* Public route */}
                   <Route path="/login" element={<Login />} />
-
-                  {/* Cinema takes over the whole viewport — its blackout layer is
-                      fixed to the viewport, so it cannot live inside the shell. */}
-                  <Route path="/cinema" element={<PrivateRoute><CinemaPage /></PrivateRoute>} />
 
                   {/* The spacing lab is full viewport and iframes the board, so
                       it stays outside the shell. Admin-gated inside the page. */}

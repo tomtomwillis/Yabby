@@ -101,10 +101,6 @@ function FilmClub() {
   const [clearFilmStatus, setClearFilmStatus] = useState<'idle' | 'clearing' | 'error'>('idle');
   const [irvStatus, setIrvStatus] = useState<'idle' | 'running' | 'done' | 'error'>('idle');
 
-  const [nextShowingAt, setNextShowingAt] = useState<string>('');
-  const [nextShowingInput, setNextShowingInput] = useState<string>('');
-  const [nextShowingStatus, setNextShowingStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
-
   const [prevMonthData, setPrevMonthData] = useState<MonthDoc | null>(null);
 
   const irvTriggeredRef = useRef(false);
@@ -164,22 +160,6 @@ function FilmClub() {
       })
       .catch(() => setNextFilmTrailerUrl(null));
   }, [monthData?.nextFilm?.tmdbId]);
-
-  // ── Firestore: cinema state (next showing time) ─────────────────────────
-  const loadCinemaState = useCallback(async () => {
-    try {
-      const snap = await getDoc(doc(db, 'cinema', 'state'));
-      const value = snap.exists() ? ((snap.data() as { nextShowingAt?: string }).nextShowingAt ?? '') : '';
-      setNextShowingAt(value);
-      setNextShowingInput(value);
-    } catch (err) {
-      console.error('Cinema state load error:', err);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadCinemaState();
-  }, [loadCinemaState]);
 
   // ── Firestore: month doc (loaded once; refreshed after admin writes) ────
   const loadMonthData = useCallback(async () => {
@@ -380,33 +360,6 @@ function FilmClub() {
     }
   };
 
-  // ── Admin: save / clear next cinema showing ──────────────────────────────
-  const handleSaveNextShowing = async () => {
-    if (!nextShowingInput) return;
-    setNextShowingStatus('saving');
-    try {
-      await setDocShadowed(doc(db, 'cinema', 'state'), { nextShowingAt: nextShowingInput }, { merge: true });
-      setNextShowingAt(nextShowingInput);
-      setNextShowingStatus('saved');
-    } catch (err) {
-      console.error('Next showing save error:', err);
-      setNextShowingStatus('error');
-    }
-  };
-
-  const handleClearNextShowing = async () => {
-    setNextShowingStatus('saving');
-    try {
-      await updateDocShadowed(doc(db, 'cinema', 'state'), { nextShowingAt: DELETE_FIELD });
-      setNextShowingAt('');
-      setNextShowingInput('');
-      setNextShowingStatus('saved');
-    } catch (err) {
-      console.error('Next showing clear error:', err);
-      setNextShowingStatus('error');
-    }
-  };
-
   // ── Admin: clear current film ────────────────────────────────────────────
   const handleAdminClearCurrentFilm = async () => {
     setClearFilmStatus('clearing');
@@ -547,9 +500,6 @@ function FilmClub() {
         <a href="/filmclubmessage" className="film-club-btn film-club-btn-wide">
           film club message board
         </a>
-        {/* <a href="/cinema" className="film-club-btn film-club-btn-primary film-club-btn-wide" style={{ marginBottom: '1rem' }}>
-          Cinema
-        </a> */}
         {isRevealPhase ? (
           <>
             <p className="normal-text">
@@ -619,45 +569,6 @@ function FilmClub() {
             </button>
             {irvStatus === 'done' && <p className="fc-msg fc-msg--good" role="status">done — winner updated.</p>}
             {irvStatus === 'error' && <p className="fc-msg fc-msg--bad" role="status">failed — no submissions, or IRV returned no result.</p>}
-          </div>
-
-          <div className="fc-admin-block">
-            <p className="film-club-admin-label">Next cinema showing</p>
-            <div className="fc-admin-row">
-              <input
-                type="datetime-local"
-                value={nextShowingInput}
-                onChange={(e) => { setNextShowingInput(e.target.value); setNextShowingStatus('idle'); }}
-                className="fc-admin-input"
-              />
-              <button
-                onClick={handleSaveNextShowing}
-                disabled={nextShowingStatus === 'saving' || !nextShowingInput || nextShowingInput === nextShowingAt}
-                className="film-club-btn film-club-btn-primary"
-              >
-                {nextShowingStatus === 'saving' ? 'Saving…' : 'Save'}
-              </button>
-              {nextShowingAt && (
-                <button
-                  onClick={handleClearNextShowing}
-                  disabled={nextShowingStatus === 'saving'}
-                  className="film-club-btn film-club-btn-del"
-                >
-                  Clear
-                </button>
-              )}
-            </div>
-            {nextShowingAt && (
-              <p className="fc-note fc-note--quiet">
-                Currently set to: <strong>{new Date(nextShowingAt).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</strong>
-              </p>
-            )}
-            {nextShowingStatus === 'saved' && (
-              <p className="fc-msg fc-msg--good" role="status">saved.</p>
-            )}
-            {nextShowingStatus === 'error' && (
-              <p className="fc-msg fc-msg--bad" role="status">could not save.</p>
-            )}
           </div>
 
           {allSubmissions.length > 0 && (

@@ -29,4 +29,4 @@ After changing anything that reads or writes Firestore, run the affected suite a
 
 Rules changes need `firebase deploy --only firestore:rules,firestore:indexes` before the suite reflects them. The status row flags when this has not been done.
 
-Not covered: adding travel pins (backend has no sandbox), image uploads (backend cannot delete images), the map itself, media manager, beets, radio, film club, cinema.
+Not covered: adding travel pins (backend has no sandbox), image uploads (backend cannot delete images), the map itself, media manager, beets, radio, film club.

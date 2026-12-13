@@ -217,7 +217,7 @@ export default function Test() {
           <ul className="test-manual">
             <li>Adding travel pins. The backend writes those and has no test mode, so a test would put a real pin on the map.</li>
             <li>Image uploads. The backend cannot delete images, so a test would leave files behind. Try one by hand on the board below.</li>
-            <li>The map itself, place search, media manager, beets, radio, film club and cinema.</li>
+            <li>The map itself, place search, media manager, beets, radio, and film club.</li>
           </ul>
         </div>
       </section>

@@ -899,8 +899,8 @@ a.hp-h-t:focus-visible {
 
 /* The drawer it opens, brought to the same vocabulary: hairline rules in place
    of the black and near-black borders, the rail's type scale, and no shadow.
-   Scoped to the shell's own copy — Login and Cinema are outside it and keep the
-   drawer they have. */
+   Scoped to the shell's own copy — Login and the spacing lab are outside it
+   and keep the drawer they have. */
 .home-page > .mobile-nav {
   /* The bar is fixed above this at z-index 1002, so the last group would sit
      under it with no way to bring it out. */
