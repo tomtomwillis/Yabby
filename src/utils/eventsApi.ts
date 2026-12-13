@@ -1,7 +1,16 @@
-import { collection, query, where, orderBy, limit, doc, documentId, startAfter } from 'firebase/firestore';
+import { collection, doc } from 'firebase/firestore';
 import { auth, db } from '../firebaseConfig';
-import { trackedGetDoc, trackedGetDocs } from './firestoreMetrics';
 import { authedJson, MEDIA_API_URL, uploadBoardImage } from '../api/media';
+import {
+  apiCreateEvent,
+  apiDeleteEvent,
+  apiUpdateEvent,
+  eventsFrom,
+  eventsInRange,
+  eventsOnApi,
+  readEvent,
+  readEventCities,
+} from '../api/areas/events';
 import {
   addDocShadowed,
   setDocShadowed,
@@ -45,17 +54,9 @@ export function loadEventsInRange(start: string, end: string): Promise<CalendarE
   const hit = ranges.get(key);
   if (hit && Date.now() - hit.at < RANGE_TTL) return hit.events;
 
-  const events = trackedGetDocs(
-    query(
-      collection(db, EVENTS),
-      where('date', '>=', start),
-      where('date', '<=', end),
-      orderBy('date'),
-      limit(RANGE_MAX),
-    ),
-  ).then((snap) => {
-    const list = snap.docs
-      .map((d) => toCalendarEvent(d.id, d.data()))
+  const events = eventsInRange(start, end, RANGE_MAX).then((docs) => {
+    const list = docs
+      .map((d) => toCalendarEvent(d.id, d.data))
       .filter((e): e is CalendarEvent => e !== null)
       .sort(compareEvents);
     for (const event of list) byId.set(event.id, event);
@@ -94,22 +95,13 @@ export function loadEventsFrom(from: string, after: EventCursor | null = null): 
   const hit = pages.get(key);
   if (hit && Date.now() - hit.at < RANGE_TTL) return hit.page;
 
-  const page = trackedGetDocs(
-    query(
-      collection(db, EVENTS),
-      where('date', '>=', from),
-      orderBy('date'),
-      orderBy(documentId()),
-      ...(after ? [startAfter(after.date, after.id)] : []),
-      limit(EVENT_PAGE_SIZE),
-    ),
-  ).then((snap) => {
-    const events = snap.docs
-      .map((d) => toCalendarEvent(d.id, d.data()))
+  const page = eventsFrom(from, after, EVENT_PAGE_SIZE).then((docs) => {
+    const events = docs
+      .map((d) => toCalendarEvent(d.id, d.data))
       .filter((e): e is CalendarEvent => e !== null);
     for (const event of events) byId.set(event.id, event);
-    const last = snap.docs[snap.docs.length - 1];
-    const next = snap.docs.length === EVENT_PAGE_SIZE && last ? { date: last.data().date as string, id: last.id } : null;
+    const last = docs[docs.length - 1];
+    const next = docs.length === EVENT_PAGE_SIZE && last ? { date: last.data.date as string, id: last.id } : null;
     return { events: events.sort(compareEvents), next };
   });
 
@@ -131,9 +123,9 @@ export function getEvent(id: string): Promise<CalendarEvent | null> {
   const pending = pendingById.get(id);
   if (pending) return pending;
 
-  const request = trackedGetDoc(doc(db, EVENTS, id))
-    .then((snap) => {
-      const event = snap.exists() ? toCalendarEvent(snap.id, snap.data()) : null;
+  const request = readEvent(id)
+    .then((found) => {
+      const event = found ? toCalendarEvent(found.id, found.data) : null;
       byId.set(id, event);
       return event;
     })
@@ -212,15 +204,13 @@ export async function createEvent(draft: EventDraft, username: string): Promise<
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('You need to be signed in to add an event.');
 
-  const ref = await addDocShadowed(collection(db, EVENTS), {
-    ...present(draft),
-    userId: uid,
-    username,
-    createdAt: SERVER_TIME,
-  });
+  const onApi = await eventsOnApi();
+  const id = onApi
+    ? await apiCreateEvent(present(draft))
+    : (await addDocShadowed(collection(db, EVENTS), { ...present(draft), userId: uid, username, createdAt: SERVER_TIME })).id;
   const event: CalendarEvent = {
     ...draft,
-    id: ref.id,
+    id,
     userId: uid,
     username,
     interestedBy: [],
@@ -228,20 +218,27 @@ export async function createEvent(draft: EventDraft, username: string): Promise<
     goingBy: [],
     goingCount: 0,
   };
-  remember(event, ref.id);
-  await ensureEventCity(draft.city);
+  remember(event, id);
+  // The server adds a new city in the same write.
+  if (onApi) forgetCities();
+  else await ensureEventCity(draft.city);
   return event;
 }
 
 /** Rewrites every editable field; one left empty in the draft is deleted. */
 export async function updateEvent(existing: CalendarEvent, draft: EventDraft): Promise<CalendarEvent> {
   const kept = present(draft);
-  const patch: WriteData = { ...kept, updatedAt: SERVER_TIME };
-  // Deleting a field that was never there is a no-op, so no need to check.
-  for (const key of OPTIONAL_FIELDS) {
-    if (!(key in kept)) patch[key] = DELETE_FIELD;
+  const onApi = await eventsOnApi();
+  if (onApi) {
+    await apiUpdateEvent(existing.id, kept);
+  } else {
+    const patch: WriteData = { ...kept, updatedAt: SERVER_TIME };
+    // Deleting a field that was never there is a no-op, so no need to check.
+    for (const key of OPTIONAL_FIELDS) {
+      if (!(key in kept)) patch[key] = DELETE_FIELD;
+    }
+    await updateDocShadowed(doc(db, EVENTS, existing.id), patch);
   }
-  await updateDocShadowed(doc(db, EVENTS, existing.id), patch);
 
   const event: CalendarEvent = {
     ...draft,
@@ -254,13 +251,20 @@ export async function updateEvent(existing: CalendarEvent, draft: EventDraft): P
     goingCount: existing.goingCount,
   };
   remember(event, existing.id);
-  await ensureEventCity(draft.city);
+  if (onApi) forgetCities();
+  else await ensureEventCity(draft.city);
   return event;
 }
 
 export async function deleteEvent(id: string): Promise<void> {
-  await deleteDocShadowed(doc(db, EVENTS, id));
+  if (await eventsOnApi()) await apiDeleteEvent(id);
+  else await deleteDocShadowed(doc(db, EVENTS, id));
   remember(null, id);
+}
+
+/** Folds an event as the server stored it into every cache. */
+export function rememberEvent(event: CalendarEvent): void {
+  remember(event, event.id);
 }
 
 /** Folds a member's interested/going status into the cached copy of the
@@ -298,10 +302,10 @@ let citiesPromise: Promise<string[]> | null = null;
 /** Every city anyone has added, sorted. */
 export function loadEventCities(): Promise<string[]> {
   if (!citiesPromise) {
-    citiesPromise = trackedGetDocs(collection(db, CITIES))
-      .then((snap) =>
-        snap.docs
-          .map((d) => d.data().name)
+    citiesPromise = readEventCities()
+      .then((docs) =>
+        docs
+          .map((d) => d.data.name)
           .filter((name): name is string => typeof name === 'string')
           .sort((a, b) => a.localeCompare(b)),
       )
@@ -311,6 +315,11 @@ export function loadEventCities(): Promise<string[]> {
       });
   }
   return citiesPromise;
+}
+
+/** The next form reads the list again, to pick up a city the server added. */
+function forgetCities() {
+  citiesPromise = null;
 }
 
 /** Adds a city to the list if it is new. Best effort: the event is already

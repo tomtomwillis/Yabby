@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import parse from 'html-react-parser';
 import { marked } from 'marked';
-import { doc, getDoc } from 'firebase/firestore';
-import { setDocShadowed, SERVER_TIME } from '../api/shadow';
-import { db, auth } from '../firebaseConfig';
+import { readWikiText, saveWikiText } from '../api/areas/wiki';
+import { auth } from '../firebaseConfig';
+import { ApiError } from '../api/client';
 import { boardImageUrl, uploadBoardImage } from '../api/media';
 import Header from '../components/basic/Header';
 import Tips from '../components/basic/Tips';
@@ -68,9 +68,7 @@ const Wiki: React.FC = () => {
     const load = async () => {
       try {
         setLoading(true);
-        const snap = await getDoc(doc(db, 'wiki', 'content'));
-        const text = snap.exists() ? (snap.data().text as string) : '';
-        setWikiText(text);
+        setWikiText(await readWikiText());
         setOpenSections(new Set());
         setError('');
       } catch {
@@ -130,19 +128,15 @@ const Wiki: React.FC = () => {
     if (!uid) return;
     setSaving(true);
     try {
-      await setDocShadowed(doc(db, 'wiki', 'content'), {
-        text: editText,
-        updatedAt: SERVER_TIME,
-        updatedBy: uid,
-      });
+      await saveWikiText(editText, uid);
       setWikiText(editText);
       setOpenSections(new Set(parseSections(editText).map((s) => s.id)));
       if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
       setImagePreviewUrl(null);
       setPendingImage(null);
       setIsEditing(false);
-    } catch {
-      alert('Failed to save wiki content. Please try again.');
+    } catch (err) {
+      alert(err instanceof ApiError ? err.message : 'Failed to save wiki content. Please try again.');
     } finally {
       setSaving(false);
     }

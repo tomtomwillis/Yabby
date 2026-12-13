@@ -2,7 +2,6 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { useAuthState } from 'react-firebase-hooks/auth';
 import { doc } from 'firebase/firestore';
 import { auth, db } from '../firebaseConfig';
-import { trackedGetDoc } from './firestoreMetrics';
 import {
   setDocShadowed,
   updateDocShadowed,
@@ -12,10 +11,11 @@ import {
   SERVER_TIME,
 } from '../api/shadow';
 import { authedJson, MEDIA_API_URL } from '../api/media';
-import { peekEvent, rememberStatus } from './eventsApi';
+import { apiNextFeedVersion, apiSetEventStatus, eventsOnApi, readMyInterests } from '../api/areas/events';
+import { peekEvent, rememberEvent, rememberStatus } from './eventsApi';
 import { clearUserCache } from './userCache';
 import { saveProfileSettings } from '../api/areas/profiles';
-import { statusFrom, type CalendarEvent, type EventStatus } from '../components/events/eventTypes';
+import { statusFrom, toCalendarEvent, type CalendarEvent, type EventStatus } from '../components/events/eventTypes';
 
 /*
  * The events the signed-in member has ticked "interested?" or "going" on — one
@@ -69,15 +69,15 @@ function loadInterests(uid: string, fresh = false): Promise<Interests> {
   if (!fresh && current?.uid === uid) return Promise.resolve(current);
   if (!fresh && pending?.uid === uid) return pending.promise;
 
-  const promise = trackedGetDoc(doc(db, INTERESTS, uid))
-    .then((snap) => {
-      const data = snap.data() ?? {};
+  const promise = readMyInterests(uid)
+    .then((stored) => {
+      const data = stored ?? {};
       const strings = (value: unknown) =>
         Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];
       const ids = new Set(strings(data.eventIds));
       const going = new Set(strings(data.goingIds).filter((id) => ids.has(id)));
       const feedVersion = Number.isInteger(data.feedVersion) && data.feedVersion >= 1 ? data.feedVersion : 1;
-      const loaded: Interests = { uid, ids, going, exists: snap.exists(), feedVersion };
+      const loaded: Interests = { uid, ids, going, exists: stored !== null, feedVersion };
       publish(loaded);
       return loaded;
     })
@@ -124,6 +124,7 @@ export async function setEventStatus(event: CalendarEvent, status: EventStatus |
   const eventId = event.id;
   const uid = requireUid();
   const state = await loadInterests(uid);
+  if (await eventsOnApi()) return setStatusOnApi(state, event, status);
   const before = statusFrom(eventId, state.ids, state.going);
 
   if (before !== status) {
@@ -186,6 +187,38 @@ export async function setEventStatus(event: CalendarEvent, status: EventStatus |
     // The member's own calendar has it either way; only the counts are off.
     restoreStatus(latest, uid);
     console.warn('Could not update the interest count:', error);
+  }
+}
+
+/** The API changes the member's list and the event's counts in one write, so
+ *  both are shown at once and put back together if it fails. */
+async function setStatusOnApi(state: Interests, event: CalendarEvent, status: EventStatus | null): Promise<void> {
+  const latest = peekEvent(event.id) ?? event;
+  const next = new Set(state.ids);
+  const nextGoing = new Set(state.going);
+  next.delete(event.id);
+  nextGoing.delete(event.id);
+  if (status) next.add(event.id);
+  if (status === 'going') nextGoing.add(event.id);
+  publish({ ...state, ids: next, going: nextGoing, exists: true });
+  rememberStatus(latest, state.uid, status);
+
+  try {
+    const saved = await enqueue(() => apiSetEventStatus(event.id, status));
+    const stored = toCalendarEvent(saved.event.id, saved.event.data);
+    if (stored) rememberEvent(stored);
+    const now = current?.uid === state.uid ? current : state;
+    publish({
+      ...now,
+      ids: new Set(saved.interests.eventIds),
+      going: new Set(saved.interests.goingIds),
+      exists: true,
+      feedVersion: saved.interests.feedVersion,
+    });
+  } catch (error) {
+    restoreStatus(latest, state.uid);
+    await loadInterests(state.uid, true).catch(() => {});
+    throw error;
   }
 }
 
@@ -253,6 +286,12 @@ export async function resetFeedLink(): Promise<string> {
 
   await enqueue(async () => {
     const state = current?.uid === uid ? current : await loadInterests(uid);
+    if (await eventsOnApi()) {
+      const feedVersion = await apiNextFeedVersion();
+      const latest = current?.uid === uid ? current : state;
+      publish({ ...latest, exists: true, feedVersion });
+      return;
+    }
     if (state.exists) {
       await updateDocShadowed(ref, { feedVersion: incrementBy(1), updatedAt: SERVER_TIME });
     } else {

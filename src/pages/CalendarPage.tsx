@@ -45,6 +45,7 @@ import {
   type EventDraft,
 } from '../utils/eventsApi';
 import { setEventStatus, useEventInterests } from '../utils/eventInterests';
+import { ApiError } from '../api/client';
 import { getUserProfile, loadUserProfile } from '../utils/userCache';
 import { useAdmin } from '../utils/useAdmin';
 import { useRateLimit } from '../utils/useRateLimit';
@@ -227,7 +228,10 @@ export default function CalendarPage() {
           });
       })
       .catch(() => {
-        if (!cancelled) setBeyond((prev) => ({ ...prev, loading: false }));
+        if (!cancelled) {
+          setBeyond((prev) => ({ ...prev, loading: false }));
+          setError('could not load the calendar.');
+        }
       });
     return () => {
       cancelled = true;
@@ -571,7 +575,7 @@ export default function CalendarPage() {
       setVersion((v) => v + 1);
     } catch (err) {
       console.error('Error deleting event:', err);
-      alert('Could not delete the event. Please try again.');
+      alert(err instanceof ApiError ? err.message : 'Could not delete the event. Please try again.');
     }
   };
 
