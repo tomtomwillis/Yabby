@@ -4,6 +4,8 @@ import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import Button from '../basic/Button';
 import { auth } from '../../firebaseConfig';
+import { authedJson } from '../../api/media';
+import { useAdmin } from '../../utils/useAdmin';
 import './BeetsTerminal.css';
 
 // ---------------------------------------------------------------------------
@@ -27,9 +29,14 @@ interface FolderEntry {
 type FolderListing = Record<string, FolderEntry[]>;
 
 type PromptMode = 'buttons' | 'id';
+interface PromptOption {
+  key: string;
+  label: string;
+  hint?: string;
+}
 interface CurrentPrompt {
   mode: PromptMode;
-  allowed: string[];
+  options: PromptOption[];
 }
 
 // Server → Client
@@ -38,7 +45,7 @@ type ServerMessage =
   | { type: 'locked'; message: string }
   | { type: 'error'; message: string }
   | { type: 'output'; data: string }
-  | { type: 'prompt'; mode?: PromptMode; allowed: string[] }
+  | { type: 'prompt'; mode?: PromptMode; allowed: string[]; options?: PromptOption[] }
   | { type: 'folders'; data: FolderListing }
   | { type: 'import_started'; path: string }
   | { type: 'import_finished'; success: boolean; message: string }
@@ -54,21 +61,24 @@ type ClientMessage =
   | { type: 'abort' }
   | { type: 'ping' };
 
-// Always-visible button set. E (Enter search), eDit, edit Candidates are
-// deliberately excluded — those open a text editor that we can't pipe.
-const SAFE_BUTTONS: { value: string; label: string }[] = [
-  { value: '1', label: '1' },
-  { value: '2', label: '2' },
-  { value: '3', label: '3' },
-  { value: '4', label: '4' },
-  { value: '5', label: '5' },
-  { value: 'a', label: 'Apply' },
-  { value: 'm', label: 'More' },
-  { value: 's', label: 'Skip' },
-  { value: 'u', label: 'Use as-is' },
-  { value: 'b', label: 'Abort' },
-  { value: 'i', label: 'Enter ID' },
+// Shown while beets is working, so the bar does not jump when a prompt lands.
+const IDLE_BUTTONS: PromptOption[] = [
+  { key: 'a', label: 'Apply' },
+  { key: 'm', label: 'More candidates' },
+  { key: 's', label: 'Skip' },
+  { key: 'u', label: 'Use as-is' },
+  { key: 'i', label: 'Enter Id' },
+  { key: 'b', label: 'aBort' },
 ];
+
+// Labels for a server that sends only the keys.
+const FALLBACK_LABELS: Record<string, string> = {
+  a: 'Apply', m: 'More candidates', s: 'Skip', u: 'Use as-is', t: 'as Tracks',
+  g: 'Group albums', i: 'Enter Id', b: 'aBort', k: 'Keep all', r: 'Remove old',
+  y: 'Yes', n: 'No',
+};
+
+const TRANSCRIPT_MAX = 200_000;
 
 // Client-side ID validation — must match server-side (utils/beetsCommand.js)
 const MBID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -119,6 +129,9 @@ const BeetsTerminal: React.FC = () => {
   const [hasTerminalOutput, setHasTerminalOutput] = useState(false);
   const [cleaningBase, setCleaningBase] = useState<string | null>(null);
   const [cleanResultByBase, setCleanResultByBase] = useState<Record<string, string>>({});
+  const [deleting, setDeleting] = useState(false);
+  const [deleteResult, setDeleteResult] = useState('');
+  const { isAdmin } = useAdmin();
 
   const wsRef = useRef<WebSocket | null>(null);
   const importFinishedRef = useRef(false);
@@ -129,55 +142,71 @@ const BeetsTerminal: React.FC = () => {
   const idleTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const lastActivityRef = useRef(Date.now());
   const pingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Output kept until a host div exists, so nothing is lost between the
+  // import starting and the terminal mounting.
+  const pendingOutputRef = useRef('');
 
   // -------------------------------------------------------------------------
   // xterm setup — created lazily when the host div mounts
   // -------------------------------------------------------------------------
 
-  const ensureTerminal = useCallback(() => {
-    if (termRef.current || !termHostRef.current) return;
+  // The host div unmounts whenever the panel leaves the import view, so the
+  // one terminal is moved into whichever host is mounted now.
+  const attachTerminal = useCallback((host: HTMLDivElement) => {
+    let term = termRef.current;
+    if (!term) {
+      term = new Terminal({
+        convertEol: true,
+        cursorBlink: false,
+        disableStdin: true,
+        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+        fontSize: 13,
+        scrollback: 5000,
+        theme: {
+          background: '#1a1a2e',
+          foreground: '#e0e0e0',
+          cursor: '#1a1a2e',
+        },
+      });
+      const fit = new FitAddon();
+      term.loadAddon(fit);
+      term.open(host);
+      termRef.current = term;
+      fitAddonRef.current = fit;
+    } else if (term.element && term.element.parentElement !== host) {
+      host.appendChild(term.element);
+    }
 
-    const term = new Terminal({
-      convertEol: true,
-      cursorBlink: false,
-      disableStdin: true,
-      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-      fontSize: 13,
-      scrollback: 5000,
-      theme: {
-        background: '#1a1a2e',
-        foreground: '#e0e0e0',
-        cursor: '#1a1a2e',
-      },
-    });
-    const fit = new FitAddon();
-    term.loadAddon(fit);
-    term.open(termHostRef.current);
-    try { fit.fit(); } catch { /* host not yet measurable */ }
+    const fit = fitAddonRef.current;
+    try { fit?.fit(); } catch { /* host not yet measurable */ }
+    term.refresh(0, term.rows - 1);
 
-    termRef.current = term;
-    fitAddonRef.current = fit;
-
-    // Refit on container resize
+    resizeObserverRef.current?.disconnect();
     const ro = new ResizeObserver(() => {
-      try { fit.fit(); } catch { /* ignore transient measure errors */ }
+      try { fit?.fit(); } catch { /* ignore transient measure errors */ }
     });
-    ro.observe(termHostRef.current);
+    ro.observe(host);
     resizeObserverRef.current = ro;
+
+    if (pendingOutputRef.current) {
+      term.write(pendingOutputRef.current);
+      pendingOutputRef.current = '';
+    }
   }, []);
 
   const setTermHost = useCallback((node: HTMLDivElement | null) => {
     termHostRef.current = node;
-    if (node) {
-      ensureTerminal();
-    }
-  }, [ensureTerminal]);
+    if (node) attachTerminal(node);
+  }, [attachTerminal]);
 
   const writeToTerm = useCallback((data: string) => {
-    if (!termRef.current) return;
-    termRef.current.write(data);
-    if (!hasTerminalOutput) setHasTerminalOutput(true);
-  }, [hasTerminalOutput]);
+    if (termRef.current && termHostRef.current) {
+      termRef.current.write(data);
+    } else {
+      pendingOutputRef.current = (pendingOutputRef.current + data).slice(-TRANSCRIPT_MAX);
+    }
+    setHasTerminalOutput(true);
+  }, []);
 
   // -------------------------------------------------------------------------
   // Idle timer (client-side countdown display)
@@ -257,6 +286,7 @@ const BeetsTerminal: React.FC = () => {
     importFinishedRef.current = false;
 
     // Reset terminal contents for a fresh session if one already exists
+    pendingOutputRef.current = '';
     if (termRef.current) {
       termRef.current.reset();
     }
@@ -315,10 +345,14 @@ const BeetsTerminal: React.FC = () => {
           writeToTerm(msg.data);
           break;
 
-        case 'prompt':
-          setCurrentPrompt({ mode: msg.mode || 'buttons', allowed: msg.allowed });
-          if ((msg.mode || 'buttons') !== 'id') setIdInputValue('');
+        case 'prompt': {
+          const mode = msg.mode || 'buttons';
+          const options = msg.options
+            ?? msg.allowed.map(key => ({ key, label: FALLBACK_LABELS[key] ?? key }));
+          setCurrentPrompt({ mode, options });
+          if (mode !== 'id') setIdInputValue('');
           break;
+        }
 
         case 'import_started':
           setState('importing');
@@ -439,12 +473,29 @@ const BeetsTerminal: React.FC = () => {
   // Prompt response
   // -------------------------------------------------------------------------
 
-  const handlePromptResponse = (value: string) => {
+  const handlePromptResponse = useCallback((value: string) => {
     sendMessage({ type: 'input', value });
     setCurrentPrompt(null);
     setIdInputValue('');
     resetIdleTimer();
-  };
+  }, [sendMessage, resetIdleTimer]);
+
+  // Keyboard shortcuts: the same keys beets takes, while a button prompt is up.
+  useEffect(() => {
+    if (state !== 'importing' || currentPrompt?.mode !== 'buttons') return;
+    const options = currentPrompt.options;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return;
+      const key = e.key.toLowerCase();
+      if (!options.some(o => o.key === key)) return;
+      e.preventDefault();
+      handlePromptResponse(key);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [state, currentPrompt, handlePromptResponse]);
 
   const handleIdSubmit = () => {
     const trimmed = idInputValue.trim();
@@ -518,6 +569,39 @@ const BeetsTerminal: React.FC = () => {
       setCleanResultByBase(prev => ({ ...prev, [basePath]: 'Cleanup request failed' }));
     } finally {
       setCleaningBase(null);
+    }
+  };
+
+  // -------------------------------------------------------------------------
+  // Delete selected folders (admins; the server checks)
+  // -------------------------------------------------------------------------
+
+  const handleDeleteSelected = async () => {
+    const paths = Array.from(selectedPaths);
+    if (paths.length === 0) return;
+    const names = paths.map(p => p.split('/').pop() || p);
+    const shown = names.slice(0, 15).join('\n');
+    const more = names.length > 15 ? `\n…and ${names.length - 15} more` : '';
+    if (!window.confirm(`Permanently delete ${paths.length} folder${paths.length === 1 ? '' : 's'}, including any music in them?\n\n${shown}${more}\n\nThis cannot be undone.`)) return;
+
+    setDeleting(true);
+    setDeleteResult('');
+    try {
+      const data = await authedJson<{ deleted: { path: string }[]; errors: { path: string }[] }>(
+        `${MEDIA_API_URL}/beets/delete-folders`,
+        'Delete failed',
+        { method: 'POST', json: { paths } },
+      );
+      const gone = new Set(data.deleted.map(d => d.path));
+      setSelectedPaths(prev => new Set([...prev].filter(p => !gone.has(p))));
+      const errPart = data.errors.length > 0 ? `, ${data.errors.length} could not be deleted` : '';
+      setDeleteResult(`Deleted ${data.deleted.length} folder${data.deleted.length === 1 ? '' : 's'}${errPart}`);
+      window.umami?.track('beets-delete-folders', { count: data.deleted.length });
+    } catch (err) {
+      setDeleteResult(err instanceof Error ? err.message : 'Delete failed');
+    } finally {
+      setDeleting(false);
+      sendMessage({ type: 'list_folders' });
     }
   };
 
@@ -675,13 +759,24 @@ const BeetsTerminal: React.FC = () => {
                 );
               })}
 
+              {deleteResult && <p className="beets-clean-result">{deleteResult}</p>}
               <div className="mm-actions">
+                {isAdmin && (
+                  <button
+                    type="button"
+                    className="beets-clean-btn beets-delete-btn"
+                    onClick={handleDeleteSelected}
+                    disabled={selectedPaths.size === 0 || deleting}
+                  >
+                    {deleting ? 'Deleting…' : `Delete Selected (${selectedPaths.size})`}
+                  </button>
+                )}
                 <span className="mm-btn-primary">
                   <Button
                     type="basic"
                     label="Start Import"
                     onClick={handleStartImport}
-                    disabled={selectedPaths.size === 0}
+                    disabled={selectedPaths.size === 0 || deleting}
                   />
                 </span>
               </div>
@@ -694,18 +789,17 @@ const BeetsTerminal: React.FC = () => {
 
               {state === 'importing' && (
                 <div className="beets-prompt-bar">
-                  {SAFE_BUTTONS.map(btn => {
-                    const enabled =
-                      currentPrompt?.mode === 'buttons' &&
-                      currentPrompt.allowed.includes(btn.value);
+                  {(currentPrompt?.mode === 'buttons' ? currentPrompt.options : IDLE_BUTTONS).map(btn => {
+                    const enabled = currentPrompt?.mode === 'buttons';
                     return (
                       <button
-                        key={btn.value}
+                        key={btn.key}
                         className={`beets-prompt-btn${enabled ? '' : ' beets-prompt-btn--disabled'}`}
                         disabled={!enabled}
-                        onClick={() => handlePromptResponse(btn.value)}
+                        title={btn.hint}
+                        onClick={() => handlePromptResponse(btn.key)}
                       >
-                        [{btn.value.toUpperCase()}] {btn.label}
+                        [{btn.key.toUpperCase()}] {btn.label}
                       </button>
                     );
                   })}

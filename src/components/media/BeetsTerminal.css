@@ -119,6 +119,11 @@
   cursor: not-allowed;
 }
 
+.beets-delete-btn {
+  align-self: center;
+  color: var(--mm-error);
+}
+
 .beets-clean-result {
   font-family: 'Courier New', Courier, monospace;
   font-size: 11px;
