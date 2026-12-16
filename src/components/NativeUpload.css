@@ -128,6 +128,21 @@
   color: var(--colour3);
 }
 
+.native-upload-warning {
+  margin-top: 10px;
+  padding: 6px 10px;
+  border: 1px dashed var(--colour3);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--colour3);
+}
+
+.native-upload-warning.over {
+  border-style: solid;
+  color: var(--colour1);
+  background: var(--colour3);
+}
+
 /* ---------------------------------------------------------------------- */
 /* Manifest — selected files, confirmation, then live transfer progress   */
 /* ---------------------------------------------------------------------- */

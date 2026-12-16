@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getAuth } from 'firebase/auth';
 import './NativeUpload.css';
 import Button from './basic/Button';
+import { authedJson } from '../api/media';
 
 type FileStatus = 'queued' | 'retrying' | 'hashing' | 'uploading' | 'verifying' | 'done' | 'error';
 
@@ -108,15 +109,24 @@ function backoffDelay(attempt: number, httpStatus: number | null): number {
   return Math.round(base * (0.75 + Math.random() * 0.5));
 }
 
-// Mirrors defaults in backend_server/routes/upload.js (UPLOAD_MAX_* env vars) —
-// keep these in sync if the backend limits ever change.
-const LIMITS = {
+interface UploadLimits {
+  maxFileSize: number;
+  maxSessionSize: number;
+  maxAlbumGroups: number;
+  maxActiveSessions: number;
+  sessionMaxAgeMinutes: number;
+}
+
+// Member defaults, used until GET /upload/limits answers with the caller's own.
+const DEFAULT_LIMITS: UploadLimits = {
   maxFileSize: 200 * 1024 * 1024,
   maxSessionSize: 2 * 1024 * 1024 * 1024,
   maxAlbumGroups: 50,
   maxActiveSessions: 5,
   sessionMaxAgeMinutes: 60,
 };
+const NEAR_LIMIT_RATIO = 0.8;
+const SIZE_ERROR_CODES = new Set(['file_too_large', 'session_too_large']);
 
 function formatBytes(bytes: number): string {
   if (bytes === 0) return '0 B';
@@ -132,32 +142,18 @@ function formatDuration(seconds: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
+// Hashed incrementally so a 1 GB file never has to sit in memory whole.
 async function computeSha256Chunked(file: File): Promise<string> {
-  const cryptoObj = window.crypto || (window as unknown as { msCrypto?: Crypto }).msCrypto;
-  const reader = file.slice(0).stream().getReader();
-  const chunks: Uint8Array[] = [];
-
+  const { createSHA256 } = await import('hash-wasm');
+  const hasher = await createSHA256();
+  hasher.init();
+  const reader = file.stream().getReader();
   while (true) {
     const { done, value } = await reader.read();
-    if (value) {
-      chunks.push(value instanceof Uint8Array ? value : new Uint8Array(value as ArrayBuffer));
-    }
+    if (value) hasher.update(value);
     if (done) break;
   }
-
-  let totalLength = 0;
-  for (const chunk of chunks) totalLength += chunk.length;
-  const buffer = new Uint8Array(totalLength);
-  let offset = 0;
-  for (const chunk of chunks) {
-    buffer.set(chunk, offset);
-    offset += chunk.length;
-  }
-
-  const hash = await cryptoObj.subtle.digest('SHA-256', buffer);
-  return Array.from(new Uint8Array(hash))
-    .map(b => b.toString(16).padStart(2, '0'))
-    .join('');
+  return hasher.digest('hex');
 }
 
 interface PickedFile {
@@ -365,6 +361,8 @@ const NativeUpload: React.FC = () => {
   const [session, setSession] = useState<UploadSession>(() => ({ sessionId: crypto.randomUUID(), files: [], status: 'idle' }));
   const [dragOver, setDragOver] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [limits, setLimits] = useState<UploadLimits>(DEFAULT_LIMITS);
+  const [limitWarning, setLimitWarning] = useState<string | null>(null);
   const [overallProgress, setOverallProgress] = useState(0);
   const [speed, setSpeed] = useState(0);
   const [eta, setEta] = useState(0);
@@ -392,6 +390,14 @@ const NativeUpload: React.FC = () => {
   const pushLog = useCallback((line: string) => {
     const time = new Date().toLocaleTimeString('en-GB', { hour12: false });
     setLog(prev => [...prev.slice(-59), `${time}  ${line}`]);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    authedJson<UploadLimits>(`${API_URL}/upload/limits`, 'Could not load upload limits.')
+      .then(loaded => { if (!cancelled) setLimits({ ...DEFAULT_LIMITS, ...loaded }); })
+      .catch(() => { /* keep the member defaults; the server enforces the real ones */ });
+    return () => { cancelled = true; };
   }, []);
 
   const totalBytes = useMemo(() => session.files.reduce((sum, f) => sum + f.size, 0), [session.files]);
@@ -679,12 +685,18 @@ const NativeUpload: React.FC = () => {
             handleFailure(uploadFileItem, 'Invalid server response.', xhr.status);
           }
         } else {
-          let message = 'Upload failed.';
+          let message = xhr.status === 413 ? 'File is too large for the server to accept.' : 'Upload failed.';
+          let code: string | undefined = xhr.status === 413 ? 'file_too_large' : undefined;
           try {
             const response = JSON.parse(xhr.responseText);
             message = response.error || message;
+            code = response.code || code;
           } catch {
             // Non-JSON body (e.g. a proxy error page) — keep the generic message.
+          }
+          if (code && SIZE_ERROR_CODES.has(code)) {
+            setLimitWarning(`${uploadFileItem.relativePath}: ${message}`);
+            window.umami?.track('upload-limit-hit', { kind: code });
           }
           handleFailure(uploadFileItem, message, xhr.status);
         }
@@ -853,6 +865,7 @@ const NativeUpload: React.FC = () => {
     filesRef.current = [];
     statusRef.current = 'idle';
     setSession({ sessionId: crypto.randomUUID(), files: [], status: 'idle' });
+    setLimitWarning(null);
     activeCountRef.current = 0;
     setActiveCount(0);
     abortControllersRef.current.clear();
@@ -893,6 +906,7 @@ const NativeUpload: React.FC = () => {
   const addPicked = useCallback((picked: PickedFile[]) => {
     const seen = new Set(filesRef.current.map(f => f.relativePath));
     const newFiles: UploadFile[] = [];
+    const oversized: PickedFile[] = [];
     let skipped = 0;
     let duplicates = 0;
 
@@ -904,6 +918,10 @@ const NativeUpload: React.FC = () => {
       }
       if (seen.has(relativePath)) {
         duplicates += 1;
+        continue;
+      }
+      if (file.size > limits.maxFileSize) {
+        oversized.push({ file, relativePath });
         continue;
       }
       seen.add(relativePath);
@@ -924,6 +942,12 @@ const NativeUpload: React.FC = () => {
     }
     if (skipped > 0) parts.push(`skipped ${skipped} unsupported`);
     if (duplicates > 0) parts.push(`skipped ${duplicates} already queued`);
+    if (oversized.length > 0) {
+      const names = oversized.slice(0, 3).map(o => `${o.relativePath} (${formatBytes(o.file.size)})`).join(', ');
+      const more = oversized.length > 3 ? ` +${oversized.length - 3} more` : '';
+      parts.push(`skipped ${oversized.length} over the ${formatBytes(limits.maxFileSize)} file limit: ${names}${more}`);
+      window.umami?.track('upload-limit-hit', { kind: 'file_too_large_on_add', count: oversized.length });
+    }
     if (picked.length === 0) parts.push('nothing to add — no readable files in that drop');
     const summary = parts.join(' · ');
     setNotice(summary || null);
@@ -937,7 +961,7 @@ const NativeUpload: React.FC = () => {
 
     filesRef.current = [...filesRef.current, ...newFiles];
     setSession(prev => ({ ...prev, files: [...prev.files, ...newFiles] }));
-  }, [pushLog]);
+  }, [limits.maxFileSize, pushLog]);
 
   useEffect(() => {
     if (session.status === 'uploading') {
@@ -1223,6 +1247,7 @@ const NativeUpload: React.FC = () => {
                 </div>
               )}
 
+              {limitWarning && <div className="native-upload-warning over">!! {limitWarning}</div>}
               {session.error && <div className="native-upload-error">!! {session.error}</div>}
             </div>
           )}
@@ -1263,6 +1288,14 @@ const NativeUpload: React.FC = () => {
                 folder picker greys out individual files — use [ SELECT FILES ] for loose tracks
               </div>
               {notice && <div className="native-upload-notice">&gt; {notice}</div>}
+              {totalBytes >= limits.maxSessionSize * NEAR_LIMIT_RATIO && (
+                <div className={`native-upload-warning ${totalBytes > limits.maxSessionSize ? 'over' : ''}`}>
+                  !! {formatBytes(totalBytes)} of {formatBytes(limits.maxSessionSize)} batch limit
+                  {totalBytes > limits.maxSessionSize
+                    ? ` — files past ${formatBytes(limits.maxSessionSize)} will be refused; remove some and upload them in another batch`
+                    : ' — nearly full; anything past the limit will be refused'}
+                </div>
+              )}
             </div>
           )}
 
@@ -1273,15 +1306,15 @@ const NativeUpload: React.FC = () => {
               <span>formats</span>
               <span>mp3 flac wav ogg opus m4a aac wv ape aiff · jpg png</span>
               <span>max file size</span>
-              <span>{formatBytes(LIMITS.maxFileSize)}</span>
+              <span>{formatBytes(limits.maxFileSize)}</span>
               <span>max batch size</span>
-              <span>{formatBytes(LIMITS.maxSessionSize)}</span>
+              <span>{formatBytes(limits.maxSessionSize)}</span>
               <span>max folders/batch</span>
-              <span>{LIMITS.maxAlbumGroups}</span>
+              <span>{limits.maxAlbumGroups}</span>
               <span>active batches/user</span>
-              <span>{LIMITS.maxActiveSessions}</span>
+              <span>{limits.maxActiveSessions}</span>
               <span>idle session expiry</span>
-              <span>{LIMITS.sessionMaxAgeMinutes} min</span>
+              <span>{limits.sessionMaxAgeMinutes} min</span>
             </div>
           </div>
           )}

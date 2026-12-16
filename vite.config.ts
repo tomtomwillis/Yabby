@@ -14,6 +14,7 @@ const OPTIONAL_VENDORS: Record<string, string> = {
   'butterchurn': 'butterchurn',
   'butterchurn-presets': 'butterchurn-presets',
   'marked': 'marked',
+  'hash-wasm': 'hash-wasm',
 }
 
 /* Split by how often code changes rather than by where it is used: Firebase
